@@ -209,7 +209,10 @@ wolfCrypt-bench/
 | `TARGET` | `bench` | Entry point: `bench` or `test` |
 | `OPENOCD_INTERFACE` | `stlink` | OpenOCD probe for `make flash`: `stlink` or `jlink` |
 | `OPT` | `-O3` | Compiler optimisation. `-O2` gives a `CONFIG=hw` image about 100 KB smaller and about 6% slower |
-| `ARMASM` | `1` | `0` leaves the Thumb-2 assembly out of `CONFIG=hw` (needed for wolfSSL v5.9.4-stable). Builds to `build/<TARGET>-hw-noasm` |
+| `ARMASM` | `1` | `0` leaves the Thumb-2 assembly out of `CONFIG=hw` (needed for wolfSSL v5.9.4-stable) |
+
+Changing `OPT`, `ARMASM` or any other compiler flag rebuilds
+`build/<TARGET>-<CONFIG>` from scratch.
 
 ## Notes
 
