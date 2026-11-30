@@ -58,11 +58,7 @@ ifeq ($(filter $(ARMASM),0 1),)
 endif
 HW_ARMASM := $(and $(filter hw,$(CONFIG)),$(filter 1,$(ARMASM)))
 
-ifeq ($(CONFIG)-$(ARMASM),hw-0)
-  BUILD_DIR := $(TOP)/build/$(TARGET)-hw-noasm
-else
-  BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
-endif
+BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
 
 # ----- MCU / arch flags ----------------------------------------------------
 MCU_FLAGS := -mcpu=cortex-m33 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
@@ -106,6 +102,22 @@ CFLAGS    = $(MCU_FLAGS) $(INCLUDES) $(COMMON_DEFS) \
             -MMD -MP -std=gnu11
 
 ASFLAGS  := $(MCU_FLAGS) -c -g3
+
+# make only tracks sources and headers, so changing OPT, ARMASM or any other
+# compiler flag would reuse objects built with the old flags. The flags of the
+# last build are kept in the build directory, and its objects and image are
+# dropped when they change. This runs while the Makefile is read, before make
+# looks at any object, so it does not depend on file timestamps. The test and
+# bench goals re-run make with TARGET set, which does the check.
+BUILD_FLAGS := $(strip $(CFLAGS) $(ASFLAGS))
+FLAGS_FILE  := $(BUILD_DIR)/flags.txt
+ifeq ($(filter clean distclean size-report test bench,$(MAKECMDGOALS)),)
+  ifneq ($(shell cat $(FLAGS_FILE) 2>/dev/null),$(BUILD_FLAGS))
+    $(shell rm -rf $(BUILD_DIR)/obj $(BUILD_DIR)/app.elf $(BUILD_DIR)/app.bin \
+      $(BUILD_DIR)/app.hex $(BUILD_DIR)/app.map; mkdir -p $(BUILD_DIR)/obj; \
+      printf '%s\n' '$(BUILD_FLAGS)' > $(FLAGS_FILE))
+  endif
+endif
 
 LDSCRIPT := $(TOP)/linker/stm32u585ci_flat.ld
 # newlib-nano needs _printf_float for the benchmark's %f output
