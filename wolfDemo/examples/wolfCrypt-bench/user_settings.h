@@ -32,6 +32,8 @@ extern "C" {
 /* Baseline config shared by all build variants. The Makefile selects the  */
 /* variant with -D flags:                                                  */
 /*   WOLFDEMO_CONFIG_HW - STM32 AES, HASH and PKA, Cortex-M SP math asm    */
+/*   WOLFDEMO_ARMASM    - with CONFIG_HW, Thumb-2 asm for the other        */
+/*                        algorithms                                       */
 /*   WOLFDEMO_BENCH     - per-algorithm heap / stack tracking for bench    */
 /*                                                                         */
 /* Board: wolfDemo with STM32U585CIT6                                      */
@@ -52,6 +54,21 @@ extern "C" {
     /* AES (TinyAES IP, no 192-bit keys), HASH and PKA. The application
      * provides the PKA handle (hpka in src/hw_init.c). */
     #define WOLFSSL_STM32_PKA
+
+    #ifdef WOLFDEMO_ARMASM
+        /* Thumb-2 assembly for the algorithms the STM32U5 has no hardware
+         * for: SHA-384/512, SHA-3/SHAKE, GHASH, ChaCha20, Poly1305,
+         * Curve25519/Ed25519 and ML-KEM. AES and SHA-256 stay on the
+         * hardware. The Makefile adds the matching wolfcrypt/src/port/arm
+         * sources (ARMASM=1, the default). */
+        #define WOLFSSL_ARMASM
+        #define WOLFSSL_ARMASM_THUMB2
+        #define WOLFSSL_ARMASM_INLINE
+        #define WOLFSSL_ARMASM_NO_HW_CRYPTO
+        #define WOLFSSL_ARMASM_NO_NEON
+        #define WOLFSSL_ARM_ARCH 7
+        #define WOLFSSL_ARMASM_AES_BLOCK_INLINE
+    #endif
 #else
     /* Pure software crypto for comparison */
     #define NO_STM32_HASH
