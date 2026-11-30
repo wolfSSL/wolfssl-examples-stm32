@@ -2,7 +2,8 @@
 
 Bare-metal wolfCrypt benchmark and self-test for the **wolfDemo** board
 (STM32U585CIT6). Demonstrates wolfCrypt with the STM32U5 hardware crypto
-engines (AES, HASH, PKA and TRNG).
+engines (AES, HASH, PKA and TRNG), with wolfSSL's Thumb-2 assembly for the
+algorithms the hardware does not cover.
 
 The benchmark runs in a loop with a 5 second pause between runs. Each line of
 output steps the LED "bark bars" along, and the output can be shown as a live
@@ -26,10 +27,13 @@ table with [bench_tui.py](../bench_tui.py).
 * [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads)
   (`arm-none-eabi-gcc`) 11.3 or newer. The linker script uses the `READONLY`
   keyword, which needs binutils 2.38 or newer.
-* A wolfSSL source tree. The latest release
-  ([v5.9.4-stable](https://github.com/wolfSSL/wolfssl/releases)) or `master`.
-  By default the Makefile expects it to be checked out next to this
-  repository.
+* A wolfSSL source tree. By default the Makefile expects it to be checked out
+  next to this repository. The default build needs wolfSSL `master`: the
+  latest release ([v5.9.4-stable](https://github.com/wolfSSL/wolfssl/releases))
+  fails the AES test when the Thumb-2 assembly and the STM32 AES are used
+  together, which was fixed in
+  [wolfSSL PR #11747](https://github.com/wolfSSL/wolfssl/pull/11747). Build
+  with `ARMASM=0` to use v5.9.4-stable.
 * The STM32CubeU5 firmware package. STM32CubeMX / STM32CubeIDE download this
   to `~/STM32Cube/Repository/`, or it can be cloned from
   [GitHub](https://github.com/STMicroelectronics/STM32CubeU5) with its
@@ -41,7 +45,7 @@ table with [bench_tui.py](../bench_tui.py).
 ## Quick Start
 
 ```bash
-# Build the wolfCrypt benchmark (STM32 HW crypto)
+# Build the wolfCrypt benchmark (STM32 HW crypto + Thumb-2 assembly)
 make
 
 # Flash via OpenOCD with an ST-Link
@@ -71,12 +75,17 @@ make WOLFSSL_ROOT=$HOME/src/wolfssl \
 
 ## Build Variants
 
-| CONFIG | AES | HASH | ECDSA | RSA / DH / ECC math | Description |
-|--------|-----|------|-------|---------------------|-------------|
-| `hw` (default) | STM32 AES | STM32 HASH | STM32 PKA | SP Cortex-M assembly | Hardware crypto |
-| `c` | Software | Software | Software | SP C (sp_c32.c) | Pure C, no acceleration |
+| CONFIG | AES | HASH | ECDSA | RSA / DH / ECC math | Other algorithms | Description |
+|--------|-----|------|-------|---------------------|------------------|-------------|
+| `hw` (default) | STM32 AES | STM32 HASH | STM32 PKA | SP Cortex-M assembly | Thumb-2 assembly | Hardware crypto + assembly |
+| `c` | Software | Software | Software | SP C (sp_c32.c) | C | Pure C, no acceleration |
 
 Both variants seed the DRBG from the STM32 TRNG.
+
+With `CONFIG=hw` the STM32 hardware handles AES and SHA-256, and wolfSSL's
+Thumb-2 assembly (`WOLFSSL_ARMASM`) handles SHA-384/512, SHA-3/SHAKE, GHASH,
+ChaCha20, Poly1305, Curve25519/Ed25519 and ML-KEM. `ARMASM=0` leaves the
+assembly out, so those algorithms use C.
 
 | TARGET | Description |
 |--------|-------------|
@@ -107,13 +116,13 @@ wolfSSL STM32U585 @ 160 MHz, hardware accelerated
 wolfSSL 5.9.4 (CONFIG=hw), benchmark run 1
 setting stack relative offset reference mark in benchmark_test to +112
 wolfCrypt Benchmark (block bytes 1024, min 1.0 sec each)
-AES-128-CBC-enc              9 MiB took 1.002 seconds,    9.137 MiB/s [heap 0 bytes (0 allocs), stack 368 bytes]
+AES-128-CBC-enc             11 MiB took 1.001 seconds,   11.097 MiB/s [heap 0 bytes (0 allocs), stack 416 bytes]
 ...
 Benchmark complete
-total   Allocs   =      2901
-total   Deallocs =      2901
-total   Bytes    =  21148992
-peak    Bytes    =    123072
+total   Allocs   =      3151
+total   Deallocs =      3151
+total   Bytes    =  21921700
+peak    Bytes    =    123060
 current Bytes    =         0
 ```
 
@@ -139,23 +148,33 @@ Then set the switch back to "RUN" and press RESET.
 
 ## Example Results
 
-wolfSSL 5.9.4 at 160 MHz:
+wolfSSL `master` at 160 MHz, built with the default `OPT=-O3`:
 
 | Algorithm | `hw` | `c` | Unit |
 |-----------|-----:|----:|------|
-| AES-128-CBC encrypt | 9.137 | 2.303 | MiB/s |
-| AES-128-GCM encrypt | 8.406 | 1.247 | MiB/s |
-| AES-256-GCM encrypt | 7.480 | 1.056 | MiB/s |
-| SHA-256 | 17.097 | 3.338 | MiB/s |
-| HMAC-SHA256 | 17.114 | 3.310 | MiB/s |
-| RSA 2048 public | 211.366 | 72.266 | ops/s |
-| RSA 2048 private | 5.655 | 1.290 | ops/s |
-| DH 2048 agree | 14.363 | 3.120 | ops/s |
-| ECDHE P-256 agree | 112.000 | 41.874 | ops/s |
-| ECDSA P-256 sign | 55.227 | 53.785 | ops/s |
-| ECDSA P-256 verify | 52.632 | 37.698 | ops/s |
-| ECDSA P-384 sign | 21.422 | 20.276 | ops/s |
-| ECDSA P-384 verify | 19.212 | 13.605 | ops/s |
+| AES-128-CBC encrypt | 11.097 | 2.303 | MiB/s |
+| AES-128-GCM encrypt | 11.024 | 1.271 | MiB/s |
+| AES-256-GCM encrypt | 9.497 | 1.069 | MiB/s |
+| ChaCha20-Poly1305 encrypt | 4.961 | 4.313 | MiB/s |
+| SHA-256 | 17.860 | 2.041 | MiB/s |
+| SHA-512 | 1.500 | 1.405 | MiB/s |
+| SHA3-256 | 1.415 | 1.142 | MiB/s |
+| HMAC-SHA256 | 17.902 | 2.026 | MiB/s |
+| RSA 2048 public | 216.270 | 71.856 | ops/s |
+| RSA 2048 private | 5.994 | 2.093 | ops/s |
+| DH 2048 agree | 14.572 | 4.878 | ops/s |
+| ECDHE P-256 agree | 112.648 | 42.718 | ops/s |
+| ECDSA P-256 sign | 55.227 | 63.618 | ops/s |
+| ECDSA P-256 verify | 52.529 | 39.960 | ops/s |
+| ECDSA P-384 sign | 21.422 | 22.642 | ops/s |
+| ECDSA P-384 verify | 19.139 | 14.147 | ops/s |
+| Curve25519 agree | 254.220 | 97.610 | ops/s |
+| Ed25519 sign | 385.614 | 201.597 | ops/s |
+| Ed25519 verify | 220.457 | 92.429 | ops/s |
+| ML-KEM-768 key gen | 208.748 | 167.665 | ops/s |
+| ML-KEM-768 encapsulate | 203.593 | 154.303 | ops/s |
+| ML-KEM-768 decapsulate | 159.204 | 120.434 | ops/s |
+| ML-DSA-65 verify | 43.651 | 37.291 | ops/s |
 
 ## Directory Layout
 
@@ -189,6 +208,8 @@ wolfCrypt-bench/
 | `CONFIG` | `hw` | Build variant: `hw` or `c` |
 | `TARGET` | `bench` | Entry point: `bench` or `test` |
 | `OPENOCD_INTERFACE` | `stlink` | OpenOCD probe for `make flash`: `stlink` or `jlink` |
+| `OPT` | `-O3` | Compiler optimisation. `-O2` gives a `CONFIG=hw` image about 100 KB smaller and about 6% slower |
+| `ARMASM` | `1` | `0` leaves the Thumb-2 assembly out of `CONFIG=hw` (needed for wolfSSL v5.9.4-stable). Builds to `build/<TARGET>-hw-noasm` |
 
 ## Notes
 
@@ -197,9 +218,13 @@ wolfCrypt-bench/
   handle (`hpka` in `src/hw_init.c`).
 - The PKA does not finish initialising unless the RNG peripheral is clocked,
   so the RNG clock is left running.
-- On the STM32U5 the PKA signs at about the same speed as the pure C SP math
-  (`CONFIG=c`), and verifies about 40% faster. ECC key generation and ECDHE
-  use the SP math assembly.
+- On the STM32U5 the PKA signs a little slower than the pure C SP math
+  (`CONFIG=c`), and verifies about a third faster. ECC key generation and
+  ECDHE use the SP math assembly.
+- The STM32 HASH only does SHA-256 here, so SHA-384/512 and SHA-3 use the
+  Thumb-2 assembly in `CONFIG=hw`. Against `CONFIG=c`, the assembly makes
+  Curve25519 / Ed25519 about 2-6x faster, ML-KEM 25-30% faster, and SHA-3
+  about 25% faster, which also speeds up ML-DSA by about 17%.
 - ML-DSA signing uses rejection sampling, so its result varies from run to
   run.
 - wolfSSL 5.9.x only benchmarks the DRBG ("RNG" row) when there is a software

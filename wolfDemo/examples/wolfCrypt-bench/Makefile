@@ -6,9 +6,9 @@
 # Clock: HSE 8 MHz -> PLL1 -> 160 MHz
 #
 # Usage:
-#   make                        # wolfCrypt benchmark, STM32 HW crypto
+#   make                        # wolfCrypt benchmark, STM32 HW crypto + asm
 #   make CONFIG=c    bench      # wolfCrypt benchmark, pure software
-#   make CONFIG=hw   test       # wolfCrypt test, STM32 HW crypto
+#   make CONFIG=hw   test       # wolfCrypt test, STM32 HW crypto + asm
 #   make CONFIG=c    test       # wolfCrypt test, pure software
 #   make size-report            # aggregate size across all built configs
 #   make flash                  # OpenOCD flash (same TARGET / CONFIG vars)
@@ -17,6 +17,8 @@
 #   WOLFSSL_ROOT      = ../../../../wolfssl         (wolfSSL source tree)
 #   STM32CUBE_FW_U5   = $(HOME)/STM32Cube/Repository/STM32Cube_FW_U5_V1.8.0
 #   OPENOCD_INTERFACE = stlink                      (or jlink)
+#   OPT               = -O3                         (compiler optimisation)
+#   ARMASM            = 1                           (0: no Thumb-2 asm in hw)
 # ---------------------------------------------------------------------------
 
 # ----- Toolchain -----------------------------------------------------------
@@ -46,7 +48,21 @@ ifeq ($(filter $(CONFIG),c hw),)
   $(error CONFIG must be one of: c | hw)
 endif
 
-BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
+# ARMASM=1 adds wolfSSL's Thumb-2 assembly to CONFIG=hw for the algorithms the
+# STM32 has no hardware for. It needs wolfSSL master: v5.9.4-stable runs the
+# assembly on the STM32 AES key for ECB and CTR and fails the AES test (fixed
+# in wolfSSL PR #11747). Use ARMASM=0 with v5.9.4-stable.
+ARMASM   ?= 1
+ifeq ($(filter $(ARMASM),0 1),)
+  $(error ARMASM must be one of: 0 | 1)
+endif
+HW_ARMASM := $(and $(filter hw,$(CONFIG)),$(filter 1,$(ARMASM)))
+
+ifeq ($(CONFIG)-$(ARMASM),hw-0)
+  BUILD_DIR := $(TOP)/build/$(TARGET)-hw-noasm
+else
+  BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
+endif
 
 # ----- MCU / arch flags ----------------------------------------------------
 MCU_FLAGS := -mcpu=cortex-m33 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
@@ -56,6 +72,9 @@ CPU_DEFS  := -DSTM32U585xx -DUSE_HAL_DRIVER
 VARIANT_DEFS := -DBUILD_CONFIG_NAME=\"$(CONFIG)\"
 ifeq ($(CONFIG),hw)
   VARIANT_DEFS += -DWOLFDEMO_CONFIG_HW
+endif
+ifneq ($(HW_ARMASM),)
+  VARIANT_DEFS += -DWOLFDEMO_ARMASM
 endif
 ifeq ($(TARGET),bench)
   VARIANT_DEFS += -DWOLFDEMO_BENCH
@@ -74,10 +93,13 @@ INCLUDES := \
 # ----- Compile / link flags ------------------------------------------------
 COMMON_DEFS := -DWOLFSSL_USER_SETTINGS $(CPU_DEFS) $(VARIANT_DEFS)
 
-# -O2 + -fomit-frame-pointer required for the SP math inline ASM register
-# allocation
+# -fomit-frame-pointer is required for the SP math and Thumb-2 inline asm
+# register allocation. -O2 and -O3 both pass the wolfCrypt test on the
+# board. -O3 is about 6% faster than -O2 for CONFIG=hw and 2% for CONFIG=c,
+# for a 100-125 KB bigger image.
+OPT      ?= -O3
 CFLAGS    = $(MCU_FLAGS) $(INCLUDES) $(COMMON_DEFS) \
-            -O2 -g -fomit-frame-pointer \
+            $(OPT) -g -fomit-frame-pointer \
             -ffunction-sections -fdata-sections \
             -Wall -Wno-unused-function -Wno-unused-variable \
             -fno-common -fno-strict-aliasing \
@@ -161,6 +183,20 @@ WC_EXCLUDE := \
 
 WC_SRC := $(filter-out $(WC_EXCLUDE),$(WC_ALL)) \
           $(WC_SRC_DIR)/port/st/stm32.c
+
+# Thumb-2 assembly for CONFIG=hw ARMASM=1 (WOLFSSL_ARMASM in user_settings.h).
+# AES and SHA-256 run on the STM32 hardware, so there is no SHA-256 assembly
+# here; thumb2-aes-asm_c.c is built for its GHASH.
+ifneq ($(HW_ARMASM),)
+WC_SRC += \
+  $(WC_SRC_DIR)/port/arm/thumb2-aes-asm_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-sha512-asm_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-sha3-asm_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-chacha-asm_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-poly1305-asm_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-curve25519_c.c \
+  $(WC_SRC_DIR)/port/arm/thumb2-mlkem-asm_c.c
+endif
 
 # Target entry point
 ifeq ($(TARGET),test)
@@ -254,7 +290,7 @@ size-report:
 	done
 
 clean:
-	rm -rf build/$(TARGET)-$(CONFIG)
+	rm -rf $(BUILD_DIR)
 
 distclean:
 	rm -rf build
