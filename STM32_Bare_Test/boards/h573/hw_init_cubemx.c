@@ -29,9 +29,15 @@ static int clock_init_cubemx(void)
     RCC_ClkInitTypeDef clk = {0};
     RCC_PeriphCLKInitTypeDef periph = {0};
 
+    /* VOS0 before running at 64 MHz: at the reset-default VOS the flash
+     * access is under-specified and the first fetches raise an ECC NMI. */
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE0);
+    while (!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) { }
+
     osc.OscillatorType = RCC_OSCILLATORTYPE_HSI | RCC_OSCILLATORTYPE_HSI48;
     osc.HSIState   = RCC_HSI_ON;
     osc.HSIDiv     = RCC_HSI_DIV1;
+    osc.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
     osc.HSI48State = RCC_HSI48_ON;
     osc.PLL.PLLState = RCC_PLL_OFF;
     if (HAL_RCC_OscConfig(&osc) != HAL_OK) {
@@ -46,7 +52,7 @@ static int clock_init_cubemx(void)
     clk.APB1CLKDivider = RCC_HCLK_DIV1;
     clk.APB2CLKDivider = RCC_HCLK_DIV1;
     clk.APB3CLKDivider = RCC_HCLK_DIV1;
-    if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_1) != HAL_OK) {
+    if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_2) != HAL_OK) {
         return -1;
     }
 
