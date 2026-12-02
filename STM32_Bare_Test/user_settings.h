@@ -47,11 +47,14 @@ extern "C" {
      * confirms this is by design: H563 is verify-only, H573 is full
      * sign+verify. Enabling WOLFSSL_STM32_PKA auto-selects
      * WC_STM32_PKA_VERIFY_ONLY for STM32H563xx (see port/st/stm32.h):
-     * ECDSA verify -> HW PKA, ECDSA sign -> software. */
-    #define WOLFSSL_STM32_PKA
-#elif defined(STM32_BOARD_H7)
+     * ECDSA verify -> HW PKA, ECDSA sign -> software. The HAL PKA path
+     * fails ECDSA verify on this part (-248), so cubemx uses software ECC. */
+    #if defined(BUILD_BARE) && !defined(STM32_BUILD_CUBEMX)
+        #define WOLFSSL_STM32_PKA
+    #endif
+#elif defined(STM32_BOARD_H7) || defined(STM32_BOARD_H755)
     #define WOLFSSL_STM32H7
-    /* H753 has CRYP + HASH + RNG (CRYP IP, FIFO-based, like F4/F7) + SAES */
+    /* H753/H755 have CRYP + HASH + RNG (CRYP IP, FIFO-based, like F4/F7) */
     #define STM32_CRYPTO
     #define STM32_HASH
     #define STM32_RNG
@@ -438,7 +441,7 @@ extern "C" {
     #define STM32_C031_TRIM
     #define WOLFSSL_SMALL_STACK
 #else
-    #error "Define one of STM32_BOARD_C031 / STM32_BOARD_H5 / STM32_BOARD_H573 / STM32_BOARD_H7 / STM32_BOARD_H723 / STM32_BOARD_H7A3 / STM32_BOARD_H7S3 / STM32_BOARD_U5 / STM32_BOARD_U3 / STM32_BOARD_U585 / STM32_BOARD_U545 / STM32_BOARD_U083 / STM32_BOARD_C562 / STM32_BOARD_C5A3 / STM32_BOARD_WB55 / STM32_BOARD_WL55 / STM32_BOARD_G071 / STM32_BOARD_G474 / STM32_BOARD_G491 / STM32_BOARD_WBA52 / STM32_BOARD_F207 / STM32_BOARD_F303 / STM32_BOARD_F437 / STM32_BOARD_F439 / STM32_BOARD_F767 / STM32_BOARD_L4A6 / STM32_BOARD_L552 / STM32_BOARD_L562 / STM32_BOARD_V8"
+    #error "Define one of STM32_BOARD_C031 / STM32_BOARD_H5 / STM32_BOARD_H573 / STM32_BOARD_H7 / STM32_BOARD_H755 / STM32_BOARD_H723 / STM32_BOARD_H7A3 / STM32_BOARD_H7S3 / STM32_BOARD_U5 / STM32_BOARD_U3 / STM32_BOARD_U585 / STM32_BOARD_U545 / STM32_BOARD_U083 / STM32_BOARD_C562 / STM32_BOARD_C5A3 / STM32_BOARD_WB55 / STM32_BOARD_WL55 / STM32_BOARD_G071 / STM32_BOARD_G474 / STM32_BOARD_G491 / STM32_BOARD_WBA52 / STM32_BOARD_F207 / STM32_BOARD_F303 / STM32_BOARD_F437 / STM32_BOARD_F439 / STM32_BOARD_F767 / STM32_BOARD_L4A6 / STM32_BOARD_L552 / STM32_BOARD_L562 / STM32_BOARD_V8"
 #endif
 
 /* ---------------------------------------------------------------------- */
@@ -714,6 +717,10 @@ extern "C" {
 #define SIZEOF_LONG_LONG 8
 #define NO_DEV_RANDOM
 #define WOLFSSL_GENSEED_FORTEST
+/* Every build without the STM32 RNG (CONFIG=asm, CONFIG=c, and the boards
+ * and cubemx arms that set NO_STM32_RNG) seeds from wolfSSL's deterministic
+ * test generator. Test harness only: do not copy this into a product. */
+#define WOLFSSL_ACCEPT_WEAK_ENTROPY
 
 /* AES - GCM and CCM modes */
 #define HAVE_AESGCM

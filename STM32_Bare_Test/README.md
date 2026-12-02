@@ -9,7 +9,8 @@ flavors via `CONFIG=`.
 Status from the 2026-06-03 multi-board regression (`CONFIG=bare TARGET=test`,
 full `wolfcrypt_test` to `Result: 0 (PASS)` on real hardware unless noted).
 24 of the attachable targets fully validated (`h5` passes everything except
-HW ECDSA-sign; `l552` and `h573` have no board available).
+HW ECDSA-sign; `l552` and `h573` have no board available). `h573dk`, `u5a5`
+and `h755` were validated 2026-12-01 against wolfSSL master 3fdff6299e.
 
 | BOARD  | Chip          | Status        | Notes                                              |
 |--------|---------------|---------------|----------------------------------------------------|
@@ -17,12 +18,14 @@ HW ECDSA-sign; `l552` and `h573` have no board available).
 | `u3`   | STM32U385RG   | Validated 6/3 | NUCLEO-U385RG-Q. TinyAES + HASH + RNG + SAES + PKA. Full DHUK pass + CCB ECDSA (bare + cubemx) |
 | `u545` | STM32U545RE   | Validated 6/3 | NUCLEO-U545RE-Q. + DHUK: full pass (SAES + PKA), `DHUK_UNWRAP=1` from non-secure state |
 | `u585` | STM32U585AI   | Validated 6/3 | B-U585I-IOT02A. + DHUK: full pass (SAES + PKA), `DHUK_UNWRAP=1` from non-secure state |
+| `u5a5` | STM32U5A5ZJ   | Validated 12/1 | NUCLEO-U5A5ZJ-Q. TinyAES + HASH + RNG + SAES + PKA. + DHUK: full pass (SAES + PKA), `DHUK_UNWRAP=1` from non-secure state |
 | `f207` | STM32F207ZG   | Validated 6/3 | NUCLEO-F207ZG. RNG only (Cortex-M3)                |
 | `f303` | STM32F303ZE   | Validated 6/3 | NUCLEO-F303ZE. RNG only. VCP routes (no ext serial needed) |
 | `f437` | STM32F437IIHx | Validated 6/3 | STM32439I-EVAL. CRYP + HASH + RNG. UART via ext USB-serial |
 | `f439` | STM32F439ZI   | Validated 6/3 | NUCLEO-F439ZI. CRYP + HASH + RNG. 144 MHz PLL      |
 | `f767` | STM32F767ZI   | Validated 6/3 | NUCLEO-F767ZI                                      |
 | `h7`   | STM32H753ZI   | Validated 6/3 | NUCLEO-H753ZI. CRYP + HASH + RNG. 480 MHz PLL      |
+| `h755` | STM32H755ZI   | Validated 12/1 | NUCLEO-H755ZI-Q (Cortex-M7 core). CRYP + HASH + RNG. SMPS supply, 400 MHz PLL |
 | `h723` | STM32H723ZG   | Validated 6/3 | NUCLEO-H723ZG                                      |
 | `h7a3` | STM32H7A3ZI   | Validated 6/3 | NUCLEO-H7A3ZI-Q                                    |
 | `h7s3` | STM32H7S3L8   | Validated 6/3 | NUCLEO-H7S3L8. SRAM-load via OpenOCD (no main flash) |
@@ -37,20 +40,21 @@ HW ECDSA-sign; `l552` and `h573` have no board available).
 | `wl55` | STM32WL55JC   | Validated 6/3 | NUCLEO-WL55JC                                      |
 | `wb55` | STM32WB55RG   | Validated     | NUCLEO-WB55RG. TinyAES + RNG, no HASH. (prior session) |
 | `n657` | STM32N657X0   | Validated 6/4 | NUCLEO-N657X0-Q. Full HW crypto: SAES-AES (CBC/GCM/CCM) + HASH + RNG + PKA (ECC mul/sign/verify). CPU 600 MHz (PLL1/IC1). SRAM-load |
-| `h5`   | STM32H563ZI   | Validated 6/4 | NUCLEO-H563ZI. Full wolfcrypt_test PASS. HW HASH + RNG; ECC in software (H563 PKA ECDSA erratum, see note). FIXED boot fault (VOS0) |
+| `h5`   | STM32H563ZI   | Validated 6/4 | NUCLEO-H563ZI. Full wolfcrypt_test PASS. HW HASH + RNG + PKA ECDSA verify; ECDSA sign in software (H563 PKA is verify-only, see note). FIXED boot fault (VOS0) |
 | `c031` | STM32C031C6   | Validated 6/4 | NUCLEO-C031C6. RNG-only (Cortex-M0+). Earlier no-UART was a flaky ST-LINK connection; re-seating the probe resolved it |
 | `u083` | STM32U083RC   | Not run 6/3   | NUCLEO-U083RC. RNG only. Not attached this session  |
 | `v8`   | STM32V873XJ   | Validated 8/25 | NUCLEO-V873XJ (Cortex-M85, 4 MB). Full wolfcrypt_test PASS + bench PASS; HW RNG + HASH(SHA-1/2) + SAES-AES + PKA ECDSA validated (SHA-3/SHAKE register-level only, wolfSSL integration pending ctx-save procedure); benched at 250/496/800 MHz. Secure-state image at 0x18000000/0x34000000 (no TZEN option byte). CMSIS header is GENERATED from the CubeProgrammer SVD -- see boards/v8/tools/svd2cmsis.py, output not checked in. No UART yet: board_putc writes a .noinit RAM ring buffer read back over SWD. I-cache on, D-cache off (breaks output). SYSCLK 250 MHz measured, CPU_FREQ_BOOST disabled |
 | `l552` | STM32L552ZE   | Not run 6/3   | NUCLEO-L552ZE-Q. Not attachable this session        |
 | `h573` | STM32H573ZI   | No board      | NUCLEO-H573ZI not available. Build OK               |
+| `h573dk`| STM32H573II  | Validated 12/1 | STM32H573I-DK. TinyAES + HASH (incl. SHA-384/512) + RNG + SAES + PKA (sign + verify). + DHUK: full pass (SAES + PKA) from non-secure state (TZEN=0) |
 
 \* STM32G491xx silicon has no AES, no HASH, no PKA. The AES + PKA + HASH
 blocks are only on the G4A1xx variant in the same G491/G4A1 product line.
 BARE on G491RE only accelerates RNG.
 
-DHUK (`TARGET=dhuk`) is fully validated on `u3`, `u545` and `u585` (GMAC +
+DHUK (`TARGET=dhuk`) is fully validated on `u3`, `u545`, `u585`, `u5a5` and `h573dk` (GMAC +
 AES-ECB + ECDSA all routed through SAES/PKA), including `DHUK_UNWRAP=1` from
-non-secure state. The `-107` backend gating the two U5 boards once reported
+non-secure state on `u3`, `u545`, `u585` and `u5a5`. The `-107` backend gating the two U5 boards once reported
 was a missing kernel clock -- SAES on U3/U5 runs from the SHSI, which the bare
 driver now enables -- not a TrustZone or provisioning requirement.
 
@@ -90,9 +94,10 @@ silicon-level: identical on **two** H563 boards, in the bare-metal driver
 that never comes), and **unchanged in the TZEN=1 secure world** (PKA made
 secure via GTZC `PKASEC`, `-mcmse` secure aliases) -- so it is not a
 TrustZone/PKA-RAM-access issue. The same code signs fine on N6/U3/U585 (all
-V2 PKA). Substituting a software sign then also fails ECDSA *verify*, so the
-H563 PKA ECDSA path is unusable. Resolution: `user_settings.h` leaves
-`WOLFSSL_STM32_PKA` **off** for `h5` (software ECC; HW HASH + RNG stay on).
+V2 PKA). The H563 PKA is verify-only. Resolution: `user_settings.h` defines
+`WOLFSSL_STM32_PKA` for `h5`, which selects `WC_STM32_PKA_VERIFY_ONLY` on
+STM32H563xx: ECDSA verify runs on the HW PKA, ECDSA sign in software (HW HASH +
+RNG stay on).
 See `/tmp/STM32H563_PKA_ECDSA_sign_issue.txt` for the ST report.
 
 ## STM32 chip support matrix for `WOLFSSL_STM32_BARE`
@@ -107,7 +112,7 @@ If the new board uses a modern STM32 USART (MODER / AFR / CR1 / BRR /
 ISR / TDR shape, i.e. G / H / L / U / N families), `hw_init.c` can call
 `board_common_uart_pin_init()` and `board_common_uart_basic_init()` from
 `include/board.h` instead of open-coding the GPIO-AF + USART register
-setup. The H5 / H7 cluster (h5, h573, h7, h723, h7a3, h7s3) uses these
+setup. The H5 / H7 cluster (h5, h573, h573dk, h7, h723, h7a3, h7s3) uses these
 helpers as a working reference. Each helper inserts a `__DSB()` so the
 caller does not need explicit RCC clock-enable read-backs.
 
@@ -122,16 +127,17 @@ CRYP IP (FIFO-based, F4/F7/H7 family) -- driver complete in `wolfssl/stm32_bare`
 | STM32F446           | NUCLEO-F446ZE               | CRYP      | yes  | yes |
 | STM32F767           | NUCLEO-F767ZI               | CRYP      | yes  | yes |
 | STM32H743 / H753    | NUCLEO-H743ZI / H753ZI      | CRYP      | yes  | yes |
+| STM32H755           | NUCLEO-H755ZI-Q             | CRYP      | yes  | yes |
 | STM32MP135          | STM32MP135F-DK              | CRYP      | yes  | yes |
 
-TinyAES IP (single-register, smaller) -- driver **not yet implemented in
-`wolfssl/stm32_bare`** (`#error` until written):
+TinyAES IP (single-register, smaller) -- driver complete in `wolfssl/stm32_bare`:
 
 | Chip                | Board                       | AES IP    | HASH | RNG | SAES |
 |---------------------|-----------------------------|-----------|------|-----|------|
-| STM32H573 / H533    | NUCLEO-H573ZI               | TinyAES   | yes  | yes | yes  |
+| STM32H573 / H533    | NUCLEO-H573ZI / H573I-DK    | TinyAES   | yes  | yes | yes  |
 | STM32U585           | NUCLEO-U585AI-Q             | TinyAES   | yes  | yes | yes  |
-| STM32U595/599/U5A5  | (various)                   | TinyAES   | yes  | yes | yes  |
+| STM32U595/599/U5A5  | NUCLEO-U5A5ZJ-Q             | TinyAES   | yes  | yes | yes  |
+| STM32U545           | NUCLEO-U545RE-Q             | TinyAES   | yes  | yes | yes  |
 | STM32L475/L476/L496 | NUCLEO-L476RG / L4R5ZI      | TinyAES   | yes* | yes | -    |
 | STM32L552 / L562    | NUCLEO-L552ZE-Q             | TinyAES   | yes  | yes | yes  |
 | STM32WB55           | NUCLEO-WB55                 | TinyAES   | -    | yes | -    |
@@ -150,7 +156,6 @@ These build under `WOLFSSL_STM32_BARE` with `NO_STM32_CRYPTO`:
 | STM32H562 / H563    | NUCLEO-H563ZI               | yes  | yes |
 | STM32H523           | NUCLEO-H533RB low-end       | yes  | yes |
 | STM32U575 / U535    | NUCLEO-U575ZI-Q             | yes  | yes |
-| STM32U545           | (custom)                    | yes  | yes |
 
 ### Chips without HASH/AES (RNG-only or pure software baseline)
 
@@ -188,7 +193,7 @@ has nothing to accelerate.
 | `cubeaes`| `src/main_cubeaes.c`| `WOLF_CRYPTO_CB_ONLY_AES` on the CubeMX/HAL build: registers the CubeMX AES crypto-callback device and runs AES-GCM KATs (test cases 3 and 4) with a plaintext key. `BUILD=cubemx` + `CONFIG=bare` + `BOARD=u3`. |
 | `cubecrypto`| `src/main_cubecrypto.c`| Full HW crypto through the callback on the CubeMX/HAL build under `WOLF_CRYPTO_CB_ONLY_ECC` + `WOLF_CRYPTO_CB_ONLY_AES`: HW ECDSA sign+verify (PKA), CCB-protected ECDSA, and AES-GCM (HAL). `BUILD=cubemx` + `CONFIG=bare` + `BOARD=u3`. |
 
-`TARGET=plaingcm` calls `wc_Stm32_Aes_Gcm()` directly instead of going through `wc_AesGcmEncrypt`, so there is no software GHASH fallback to hide a hardware problem: if it returns 0 and the output matches the published McGrew & Viega test-case-3 vector, the STM32 GCM engine produced it. It needs a board whose silicon actually carries an AES IP with a HW GCM mode -- the CRYP IP on `f437` / `f439` / `h7`, or the TinyAES IP (routed to SAES on `h7s3` / `n657`) on `h7s3`, `u3`, `u585`, `u545`, `l4a6`, `l562`, `wba52`, `n657`. Boards with no AES silicon (`u5`, `f767`, `l552`) and the C5 boards are rejected by the Makefile. `c5a3` / `c562` have the IP, but the STM32C5 CMSIS names the GCM phase field `AES_CR_CPHASE` rather than `AES_CR_GCMPH`, and wolfSSL only abstracts that rename on the DHUK/SAES path -- the plaintext-key `wc_Stm32_Aes_Gcm()` compiles to the `CRYPTOCB_UNAVAILABLE` stub there, so use `TARGET=aesplain` on C5 instead.
+`TARGET=plaingcm` calls `wc_Stm32_Aes_Gcm()` directly instead of going through `wc_AesGcmEncrypt`, so there is no software GHASH fallback to hide a hardware problem: if it returns 0 and the output matches the published McGrew & Viega test-case-3 vector, the STM32 GCM engine produced it. It needs a board whose silicon actually carries an AES IP with a HW GCM mode -- the CRYP IP on `f437` / `f439` / `h7` / `h755`, or the TinyAES IP (routed to SAES on `h7s3` / `n657`) on `h7s3`, `u3`, `u585`, `u5a5`, `u545`, `h573dk`, `l4a6`, `l562`, `wba52`, `n657`. Boards with no AES silicon (`u5`, `f767`, `l552`) and the C5 boards are rejected by the Makefile. `c5a3` / `c562` have the IP, but the STM32C5 CMSIS names the GCM phase field `AES_CR_CPHASE` rather than `AES_CR_GCMPH`, and wolfSSL only abstracts that rename on the DHUK/SAES path -- the plaintext-key `wc_Stm32_Aes_Gcm()` compiles to the `CRYPTOCB_UNAVAILABLE` stub there, so use `TARGET=aesplain` on C5 instead.
 
 ```
 make BOARD=f439 CONFIG=bare TARGET=plaingcm flash
@@ -202,9 +207,9 @@ make BOARD=u3 BUILD=cubemx CONFIG=bare TARGET=cubeaes    flash
 make BOARD=u3 BUILD=cubemx CONFIG=bare TARGET=cubecrypto flash
 ```
 
-`TARGET=aesplain` registers the plaintext-key AES device (`wc_Stm32_AesRegister(WOLFSSL_STM32_AES_DEVID)`) alongside the DHUK device (`wc_Stm32_DhukRegister(WC_DHUK_DEVID)`) in one bare `STM32_BARE_CB_ONLY` build, then proves an `Aes` on the plaintext devId reproduces a published AES-GCM vector (key used verbatim) while an `Aes` on the DHUK devId turns the same bytes into a device-bound key -- the two ciphertexts differ and each device decrypts its own output. Limited to the SAES + DHUK boards (`u3`, `u585`, `u545`, `c5a3`, `c562`).
+`TARGET=aesplain` registers the plaintext-key AES device (`wc_Stm32_AesRegister(WOLFSSL_STM32_AES_DEVID)`) alongside the DHUK device (`wc_Stm32_DhukRegister(WC_DHUK_DEVID)`) in one bare `STM32_BARE_CB_ONLY` build, then proves an `Aes` on the plaintext devId reproduces a published AES-GCM vector (key used verbatim) while an `Aes` on the DHUK devId turns the same bytes into a device-bound key -- the two ciphertexts differ and each device decrypts its own output. Limited to the SAES + DHUK boards (`u3`, `u585`, `u5a5`, `u545`, `h573dk`, `c5a3`, `c562`).
 
-`TARGET=dhuk` is limited to the SAES + PKA + DHUK boards (`u3`, `u585`, `u545`) and adds `-DWOLFSSL_DHUK -DWOLF_CRYPTO_CB`, which enable the STM32 DHUK crypto-callback device (in `wolfcrypt/src/port/st/stm32.c`). An application registers the device once (`wc_Stm32_DhukRegister(WC_DHUK_DEVID)`), inits a normal `Aes` / `ecc_key` with `devId = WC_DHUK_DEVID`, supplies the 256-bit seed as the key (`wc_AesGcmSetKey` / `wc_AesSetKey`) or via `wc_ecc_import_wrapped_private`, then performs NORMAL wolfCrypt calls -- the device-bound key is derived inside SAES and never appears in software. `main_dhuk.c`:
+`TARGET=dhuk` is limited to the SAES + PKA + DHUK boards (`u3`, `u585`, `u5a5`, `u545`, `h573dk`) and adds `-DWOLFSSL_DHUK -DWOLF_CRYPTO_CB`, which enable the STM32 DHUK crypto-callback device (in `wolfcrypt/src/port/st/stm32.c`). An application registers the device once (`wc_Stm32_DhukRegister(WC_DHUK_DEVID)`), inits a normal `Aes` / `ecc_key` with `devId = WC_DHUK_DEVID`, supplies the 256-bit seed as the key (`wc_AesGcmSetKey` / `wc_AesSetKey`) or via `wc_ecc_import_wrapped_private`, then performs NORMAL wolfCrypt calls -- the device-bound key is derived inside SAES and never appears in software. `main_dhuk.c`:
 
 - runs `wc_ecc_import_wrapped_private` input-validation as a hard PASS/FAIL software unit test (no SAES/PKA needed), and
 - exercises GMAC, AES-ECB, and ECDSA sign transparently through the crypto-callback path on real silicon.
@@ -222,7 +227,7 @@ Test `[12]` is the second pattern in the form a product usually needs it. It use
 
 Test `[12]` generates a fresh IV per payload from the TRNG and stores it beside the blob. That is not incidental: AES-GCM needs a unique nonce for every payload encrypted under one key, and reusing one across two payloads under the same seed forfeits both confidentiality and the tag. The IV is not secret, so it can sit in flash next to the blob.
 
-`wc_Stm32_Aes_DhukOp_ex()` is the exact-key form of the KEK pattern: rather than deriving from a seed, it unwraps a blob inside `KEYR` and ciphers with the key that blob wrapped. Provisioning is a separate step -- wrap the chosen key `K` once with `wc_Stm32_Aes_Wrap_ex()` in `WC_STM32_WRAP_ORDER_RAW` order and store the 32-byte blob; at runtime stage that blob, not `K`, in `aes->key` and call `wc_Stm32_Aes_DhukOp_ex()`. Test `[6]` asserts the identity, failing unless `DhukOp ct == AES-ECB(K as-is, pt)`; test `[13]` does the same over a four-block payload through ECB and CBC, comparing every block against software AES-256 keyed with `K`. Both need `DHUK_UNWRAP=1` and are verified on `u3`, `u585` and `u545` from non-secure state. The path requires block-multiple payloads and carries no integrity tag -- `[13]` demonstrates that a corrupted blob decrypts to wrong bytes with no error -- so test `[12]`'s AEAD route is the better default.
+`wc_Stm32_Aes_DhukOp_ex()` is the exact-key form of the KEK pattern: rather than deriving from a seed, it unwraps a blob inside `KEYR` and ciphers with the key that blob wrapped. Provisioning is a separate step -- wrap the chosen key `K` once with `wc_Stm32_Aes_Wrap_ex()` in `WC_STM32_WRAP_ORDER_RAW` order and store the 32-byte blob; at runtime stage that blob, not `K`, in `aes->key` and call `wc_Stm32_Aes_DhukOp_ex()`. Test `[6]` asserts the identity, failing unless `DhukOp ct == AES-ECB(K as-is, pt)`; test `[13]` does the same over a four-block payload through ECB and CBC, comparing every block against software AES-256 keyed with `K`. Both need `DHUK_UNWRAP=1` and are verified on `u3`, `u585`, `u5a5` and `u545` from non-secure state. The path requires block-multiple payloads and carries no integrity tag -- `[13]` demonstrates that a corrupted blob decrypts to wrong bytes with no error -- so test `[12]`'s AEAD route is the better default.
 
 ```
 make BOARD=u3 CONFIG=bare TARGET=dhuk flash
@@ -278,9 +283,9 @@ The crypto-callback path above runs on STM32U385 with TZEN=0. On the B-U585I-IOT
 in-memory buffers, so there is no network stack, no sockets and no host involved.
 It is the only TLS target in this harness; everything else here is wolfCrypt only.
 
-On a board with SAES + DHUK + PKA (`u3`, `u585`, `u545`) the client's private key
+On a board with SAES + DHUK + PKA (`u3`, `u585`, `u5a5`, `u545`, `h573dk`) the client's private key
 exists only as a DHUK-wrapped blob, which answers the narrow question: can a TLS
-client authenticate with a key that never appears in software? Those three boards
+client authenticate with a key that never appears in software? Those boards
 require `CONFIG=bare`, the config that enables the PKA. On every other
 board the same handshake runs with an ordinary in-memory client key, so the target
 doubles as a plain TLS 1.3 mutual-auth regression test. `MTLS_HAVE_DHUK` selects
@@ -313,7 +318,9 @@ Nothing in `main_mtls.c` is family-specific and it does not use the U3 CCB.
 |---|---|---|---|
 | `u3` (NUCLEO-U385RG-Q)  | U3 | DHUK-wrapped | PASS |
 | `u585` (B-U585I-IOT02A) | U5 | DHUK-wrapped | PASS |
+| `u5a5` (NUCLEO-U5A5ZJ-Q)| U5 | DHUK-wrapped | PASS |
 | `u545` (NUCLEO-U545RE-Q)| U5 | DHUK-wrapped | PASS |
+| `h573dk` (STM32H573I-DK)| H5 | DHUK-wrapped | PASS |
 | `h5` (NUCLEO-H563ZI)    | H5 | ordinary     | PASS |
 | `f767` (NUCLEO-F767ZI)  | F7 | ordinary     | PASS |
 | `l562` (STM32L562E-DK)  | L5 | ordinary     | PASS |
@@ -353,7 +360,7 @@ Both build paths pass on TZEN=0; the P-256 scalar never appears in software. The
 
 #### Callback-only build (`TARGET=cbonly`)
 
-`TARGET=cbonly` runs the four primitives an embedded TLS / secure-boot stack needs -- ECDSA (sign + verify), full-payload AES-GCM, HMAC-SHA256 and TRNG -- entirely on hardware through the crypto-callback framework, and turns on the `STM32_BARE_CB_ONLY` preset that strips the software crypto a callback-only build does not need (RSA, DH, the large SP moduli, SHA-384/512, Curve25519/Ed25519, ChaCha/Poly1305, AES-CCM, PBKDF, cert/key gen and the error-string table). ECDSA runs on the PKA, AES-GCM on the SAES (CTR + GHASH), HMAC-SHA256 on the STM32 HASH block (the callback declines HMAC so `hmac.c`'s hardware `innerHashKeyed` path runs), and the TRNG through a new `WC_ALGO_TYPE_RNG` callback case backed by `wc_GenerateSeed`. Limited to the SAES + PKA + DHUK boards (`u3`, `u585`, `u545`, `c5a3`, `c562`); adds `-DWOLFSSL_DHUK -DWOLF_CRYPTO_CB -DSTM32_BARE_CB_ONLY`.
+`TARGET=cbonly` runs the four primitives an embedded TLS / secure-boot stack needs -- ECDSA (sign + verify), full-payload AES-GCM, HMAC-SHA256 and TRNG -- entirely on hardware through the crypto-callback framework, and turns on the `STM32_BARE_CB_ONLY` preset that strips the software crypto a callback-only build does not need (RSA, DH, the large SP moduli, SHA-384/512, Curve25519/Ed25519, ChaCha/Poly1305, AES-CCM, PBKDF, cert/key gen and the error-string table). ECDSA runs on the PKA, AES-GCM on the SAES (CTR + GHASH), HMAC-SHA256 on the STM32 HASH block (the callback declines HMAC so `hmac.c`'s hardware `innerHashKeyed` path runs), and the TRNG through a new `WC_ALGO_TYPE_RNG` callback case backed by `wc_GenerateSeed`. Limited to the SAES + PKA + DHUK boards (`u3`, `u585`, `u5a5`, `u545`, `h573dk`, `c5a3`, `c562`); adds `-DWOLFSSL_DHUK -DWOLF_CRYPTO_CB -DSTM32_BARE_CB_ONLY`.
 
 ```
 make BOARD=u3 CONFIG=bare TARGET=cbonly flash
@@ -412,7 +419,7 @@ Validated on real silicon:
 | `BUILD`  | `bare`  | `bare`,`cubemx`| `cubemx` swaps `hw_init.c` for `hw_init_cubemx.c` and pulls in the ST HAL driver pack instead of direct-register init. Wolfcrypt port flag becomes `WOLFSSL_STM32_CUBEMX`. |
 | `ARMASM` | `0`     | `0`,`1`        | `ARMASM=1` layers the Thumb2 assembly (`WOLFSSL_ARMASM` + `WOLFSSL_ARMASM_THUMB2`) onto `CONFIG=bare`, so the STM32 HW ports and the assembly are built together. An algorithm the board has an IP block for still runs on the hardware; the assembly covers the rest. Rejected with any other `CONFIG` and on Cortex-M0+ boards. SHA-3 stays on the C path unless `SHA3_ASM=1`, as in `CONFIG=asm`. |
 | `STACK`  | `0`     | `0`,`1`        | `STACK=1` compiles in wolfssl's memory/stack trackers (`-DSTM32_BARE_STACK_TRACK`) so `TARGET=bench` reports per-algo heap/stack and a cumulative peak. `bench_matrix.sh -S` runs it as a companion pass; see "Stack and heap measurements" below. |
-| `PQC`    | `0`     | `0`,`1`,`mldsa`,`mldsa-smallest`,`mldsa-vfy`,`mldsa-vfy-pin`,`mldsa-vfy-fast` | `PQC=1` enables ML-DSA (Dilithium) and ML-KEM with the small-memory variants (`WOLFSSL_DILITHIUM_NO_LARGE_CODE`, `WOLFSSL_DILITHIUM_SMALL`, `WOLFSSL_DILITHIUM_VERIFY_SMALL_MEM`, `WOLFSSL_DILITHIUM_VERIFY_NO_MALLOC`, `WOLFSSL_MLKEM_MAKEKEY_SMALL_MEM`, `WOLFSSL_MLKEM_ENCAPSULATE_SMALL_MEM`) plus the SHA-3 / SHAKE-128/256 dependency. Adds ~100 KB of text -- small-flash boards (c031, g071, u083) may overflow. Mirrors the wolfBoot resource-constrained preset. The `mldsa*` values drop ML-KEM, which is what fits the 128 KB boards `PQC=1` overflows, and select which ML-DSA memory variant is built: `mldsa` is key generation, signing and verifying with `WOLFSSL_MLDSA_SIGN_SMALL_MEM`; `mldsa-smallest` swaps in `WOLFSSL_MLDSA_SIGN_SMALLEST_MEM`, which is what lets a 36 KB part sign with ML-DSA-87; `mldsa-vfy` is verify-only with `WOLFSSL_MLDSA_VERIFY_SMALLEST_MEM` allocating its buffers; `mldsa-vfy-pin` adds `WOLFSSL_MLDSA_VERIFY_NO_MALLOC` to pin them in the key for a build with no allocator; `mldsa-vfy-fast` is verify-only with `WOLFSSL_MLDSA_VERIFY_SMALL_MEM`, faster at a higher peak. |
+| `PQC`    | `0`     | `0`,`1`,`mldsa`,`mldsa-smallest`,`mldsa-vfy`,`mldsa-vfy-pin`,`mldsa-vfy-fast` | `PQC=1` enables ML-DSA (Dilithium) and ML-KEM with the small-memory variants (`WOLFSSL_DILITHIUM_NO_LARGE_CODE`, `WOLFSSL_DILITHIUM_SMALL`, `WOLFSSL_DILITHIUM_VERIFY_SMALL_MEM`, `WOLFSSL_DILITHIUM_VERIFY_NO_MALLOC`, `WOLFSSL_MLKEM_MAKEKEY_SMALL_MEM`, `WOLFSSL_MLKEM_ENCAPSULATE_SMALL_MEM`) plus the SHA-3 / SHAKE-128/256 dependency. Adds ~157 KB of text -- small-flash boards (c031, g071, u083) may overflow. Mirrors the wolfBoot resource-constrained preset. The `mldsa*` values drop ML-KEM, which is what fits the 128 KB boards `PQC=1` overflows, and select which ML-DSA memory variant is built: `mldsa` is key generation, signing and verifying with `WOLFSSL_MLDSA_SIGN_SMALL_MEM`; `mldsa-smallest` swaps in `WOLFSSL_MLDSA_SIGN_SMALLEST_MEM`, which is what lets a 36 KB part sign with ML-DSA-87; `mldsa-vfy` is verify-only with `WOLFSSL_MLDSA_VERIFY_SMALLEST_MEM` allocating its buffers; `mldsa-vfy-pin` adds `WOLFSSL_MLDSA_VERIFY_NO_MALLOC` to pin them in the key for a build with no allocator; `mldsa-vfy-fast` is verify-only with `WOLFSSL_MLDSA_VERIFY_SMALL_MEM`, faster at a higher peak. |
 | `MLDSA_SET` | `all` | `all`,`44`,`65`,`87` | Restricts a `PQC=mldsa*` build to one ML-DSA parameter set (`WOLFSSL_NO_ML_DSA_*` for the others), for per-set code size or to give one set the whole RAM budget. |
 | `EXTRA_DEFS` | empty | `-D...` | Appended to the compile flags, for a one-off measurement that does not warrant an axis -- e.g. `EXTRA_DEFS=-DBENCH_MIN_RUNTIME_SEC=10.0` to average a rejection-sampled operation such as ML-DSA signing over more iterations than the benchmark's default 1 second window. |
 | `CLK`    | board default | `16`,`64` | SYSCLK in MHz, `g071` with `BUILD=bare` only. `CLK=64` brings up the PLL in place of HSI16; the board's `clock_init()` reads `STM32_BARE_CLK_HZ`. The g071 CubeMX path is fixed at 16 MHz, so `CLK=64` is rejected there rather than running at 16 MHz while reporting 64. |
@@ -420,9 +427,9 @@ Validated on real silicon:
 
 Every axis feeds one build directory per `BOARD`/`BUILD`/`TARGET`/`CONFIG`, and Make does not track flag changes on its own, so the effective compiler and linker flags are recorded in `build/<dir>/cflags.stamp` and `ldflags.stamp`. Changing any axis between runs rewrites the affected stamp and rebuilds what depends on it (every object for a compile flag, the link alone for `STACK_SZ`); no `make clean` is needed.
 
-## Build matrix (TARGET=test, all 27 boards)
+## Build matrix (TARGET=test, all 30 boards)
 
-All board / config combinations are kept building so a regression in either the BARE driver or the SP-math + ARMASM path on any of the supported chips shows up on the first `make`. Numbers below are from one full pass of `make BOARD=<x> CONFIG=<y> TARGET=test PQC=0` (refreshed 2026-05-18 after recent wolfssl master growth in the asm / sp-math paths).
+All board / config combinations are kept building so a regression in either the BARE driver or the SP-math + ARMASM path on any of the supported chips shows up on the first `make`. Numbers below are from one full pass of `make BOARD=<x> CONFIG=<y> TARGET=test PQC=0` (refreshed 2026-12-02 after recent wolfssl master growth in the asm / sp-math paths).
 
 ### Build size matrix
 
@@ -430,32 +437,35 @@ Sizes from `arm-none-eabi-size` Berkeley format (text + data is what lands in fl
 
 | Board (BOARD=) | Chip | Core | MHz | Flash | RAM | bare text+data | asm text+data | c text+data | bare flash% |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `c031` | STM32C031C6 | M0+ | 12 | 32 KB | 12 KB | 15.5 KB | N/A | 15.5 KB | 48% |
-| `c5a3` | STM32C5A3ZG | M33F | 144 | 1024 KB | 256 KB | 256.1 KB | 379.4 KB | 275.5 KB | 25% |
-| `f207` | STM32F207ZG | M3 | 120 | 1024 KB | 128 KB | 277.8 KB | 385.1 KB | 277.5 KB | 27% |
-| `f303` | STM32F303ZE | M4F | 64 | 512 KB | 64 KB | 276.6 KB | 380.5 KB | 276.6 KB | 54% |
-| `f437` | STM32F437IIH | M4F | 144 | 2048 KB | 192 KB | 254.3 KB | 379.3 KB | 275.2 KB | 12% |
-| `f439` | STM32F439ZI | M4F | 144 | 2048 KB | 192 KB | 254.3 KB | 379.3 KB | 275.2 KB | 12% |
-| `f767` | STM32F767ZI | M7F | 216 | 2048 KB | 320 KB | 277.0 KB | 382.5 KB | 276.7 KB | 14% |
+| `c031` | STM32C031C6 | M0+ | 12 | 32 KB | 12 KB | 18.1 KB | N/A | 18.1 KB | 56% |
+| `c5a3` | STM32C5A3ZG | M33F | 144 | 1024 KB | 256 KB | 279.1 KB | 421.7 KB | 308.1 KB | 27% |
+| `f207` | STM32F207ZG | M3 | 120 | 1024 KB | 128 KB | 310.1 KB | 428.6 KB | 309.8 KB | 30% |
+| `f303` | STM32F303ZE | M4F | 64 | 512 KB | 64 KB | 309.0 KB | 422.9 KB | 309.0 KB | 60% |
+| `f437` | STM32F437IIH | M4F | 144 | 2048 KB | 192 KB | 288.1 KB | 421.6 KB | 307.5 KB | 14% |
+| `f439` | STM32F439ZI | M4F | 144 | 2048 KB | 192 KB | 288.1 KB | 421.6 KB | 307.5 KB | 14% |
+| `f767` | STM32F767ZI | M7F | 216 | 2048 KB | 320 KB | 310.0 KB | 424.2 KB | 309.7 KB | 15% |
 | `g071` | STM32G071RB | M0+ | 16 | 128 KB | 36 KB | 124.4 KB | N/A | 124.4 KB | 97% |
-| `g491` | STM32G491RE | M4F | 170 | 512 KB | 96 KB | 277.0 KB | 380.6 KB | 276.8 KB | 54% |
-| `h5` | STM32H563ZI | M33F | 64 | 2048 KB | 640 KB | 257.7 KB | 380.5 KB | 276.9 KB | 13% |
-| `h573` | STM32H573ZI | M33F | 64 | 2048 KB | 640 KB | 240.2 KB | 379.3 KB | 275.4 KB | 12% |
-| `h7` | STM32H753ZI | M7F | 480 | 2048 KB | 512 KB | 253.7 KB | 412.9 KB | 274.4 KB | 12% |
-| `h723` | STM32H723ZG | M7F | 64 | 1024 KB | 320 KB | 277.3 KB | 382.8 KB | 277.0 KB | 27% |
-| `h7a3` | STM32H7A3ZI-Q | M7F | 280 | 2048 KB | 256 KB | 275.5 KB | 381.0 KB | 275.2 KB | 13% |
+| `g491` | STM32G491RE | M4F | 170 | 512 KB | 96 KB | 309.5 KB | 423.1 KB | 309.2 KB | 60% |
+| `h5` | STM32H563ZI | M33F | 64 | 2048 KB | 640 KB | 291.1 KB | 423.0 KB | 309.6 KB | 14% |
+| `h573` | STM32H573ZI | M33F | 64 | 2048 KB | 640 KB | 274.7 KB | 421.6 KB | 308.1 KB | 13% |
+| `h573dk` | STM32H573II | M33F | 64 | 2048 KB | 640 KB | 274.7 KB | 421.6 KB | 308.1 KB | 13% |
+| `h7` | STM32H753ZI | M7F | 480 | 2048 KB | 512 KB | 288.3 KB | 421.9 KB | 307.5 KB | 14% |
+| `h723` | STM32H723ZG | M7F | 64 | 1024 KB | 320 KB | 310.5 KB | 424.6 KB | 310.1 KB | 30% |
+| `h755` | STM32H755ZI | M7F | 400 | 1024 KB | 512 KB | 288.3 KB | 421.9 KB | 307.5 KB | 28% |
+| `h7a3` | STM32H7A3ZI-Q | M7F | 280 | 2048 KB | 256 KB | 308.6 KB | 422.7 KB | 308.3 KB | 15% |
 | `h7s3` | STM32H7S3L8 | M7F | 64 | 256 KB | 64 KB | 238.3 KB | N/A | N/A | 93% |
-| `l4a6` | STM32L4A6ZG | M4F | 16 | 1024 KB | 192 KB | 253.5 KB | 379.3 KB | 275.3 KB | 25% |
-| `l552` | STM32L552ZE-Q | M33F | 16 | 512 KB | 256 KB | 270.8 KB | 380.2 KB | 276.6 KB | 53% |
-| `l562` | STM32L562E-DK | M33F | 16 | 512 KB | 256 KB | 246.7 KB | 378.8 KB | 275.0 KB | 48% |
-| `n657` | STM32N657X0-Q | M55F | 600 | 2048 KB | 1536 KB | 266.9 KB | 380.6 KB | 280.6 KB | 13% |
-| `u083` | STM32U083RC | M0+ | 16 | 256 KB | 40 KB | 157.6 KB | N/A | 175.3 KB | 62% |
-| `u3` | STM32U385RG | M33F | 16 | 1024 KB | 256 KB | 239.8 KB | 378.9 KB | 275.0 KB | 23% |
-| `u5` | STM32U575ZI-Q | M33F | 16 | 2048 KB | 768 KB | 271.1 KB | 380.4 KB | 276.8 KB | 13% |
-| `u545` | STM32U545RE-Q | M33F | 96 | 512 KB | 256 KB | 247.6 KB | 379.2 KB | 275.4 KB | 48% |
-| `u585` | STM32U585AI | M33F | 96 | 2048 KB | 768 KB | 247.7 KB | 379.4 KB | 275.5 KB | 12% |
-| `wb55` | STM32WB55RG | M4F | 64 | 1024 KB | 192 KB | 253.0 KB | 379.4 KB | 275.3 KB | 25% |
-| `wba52` | STM32WBA52CG | M33F | 100 | 1024 KB | 128 KB | 247.2 KB | 378.9 KB | 275.0 KB | 24% |
+| `l4a6` | STM32L4A6ZG | M4F | 16 | 1024 KB | 192 KB | 288.2 KB | 421.7 KB | 307.6 KB | 28% |
+| `l552` | STM32L552ZE-Q | M33F | 16 | 512 KB | 256 KB | 303.6 KB | 422.5 KB | 309.1 KB | 59% |
+| `l562` | STM32L562E-DK | M33F | 16 | 512 KB | 256 KB | 281.6 KB | 421.1 KB | 307.5 KB | 55% |
+| `n657` | STM32N657X0-Q | M55F | 600 | 2048 KB | 1536 KB | 277.1 KB | 422.1 KB | 311.5 KB | 14% |
+| `u083` | STM32U083RC | M0+ | 16 | 256 KB | 40 KB | 189.1 KB | N/A | 204.0 KB | 74% |
+| `u3` | STM32U385RG | M33F | 16 | 1024 KB | 256 KB | 274.2 KB | 421.2 KB | 307.6 KB | 27% |
+| `u5` | STM32U575ZI-Q | M33F | 16 | 2048 KB | 768 KB | 303.8 KB | 422.7 KB | 309.4 KB | 15% |
+| `u545` | STM32U545RE-Q | M33F | 160 | 512 KB | 256 KB | 282.6 KB | 421.5 KB | 308.0 KB | 55% |
+| `u585` | STM32U585AI | M33F | 160 | 2048 KB | 768 KB | 282.6 KB | 421.6 KB | 308.0 KB | 14% |
+| `u5a5` | STM32U5A5ZJ | M33F | 160 | 4096 KB | 768 KB | 282.6 KB | 421.6 KB | 308.0 KB | 7% |
+| `wb55` | STM32WB55RG | M4F | 64 | 1024 KB | 192 KB | 287.6 KB | 421.8 KB | 307.7 KB | 28% |
+| `wba52` | STM32WBA52CG | M33F | 100 | 1024 KB | 128 KB | 282.2 KB | 421.1 KB | 307.6 KB | 28% |
 | `wl55` | STM32WL55JC | M4F | 16 | 256 KB | 64 KB | 253.8 KB | N/A | N/A | 99% |
 
 Observations:
@@ -467,28 +477,31 @@ Observations:
 
 ### PQC=1 size delta (CONFIG=bare, TARGET=test)
 
-`PQC=1` enables ML-DSA (Dilithium) + ML-KEM with the small-memory variants (see "Orthogonal axes" above). The text-size delta vs `PQC=0` is roughly +100 KB on every board. Captured with `make BOARD=<x> CONFIG=bare TARGET=test PQC=1`.
+`PQC=1` enables ML-DSA (Dilithium) + ML-KEM with the small-memory variants (see "Orthogonal axes" above). The text-size delta vs `PQC=0` is roughly +157 KB on every board. Captured with `make BOARD=<x> CONFIG=bare TARGET=test PQC=1`.
 
 | BOARD   | Chip          | Flash  | PQC=1 text | PQC=1 bss  | Fits? |
 |---------|---------------|-------:|-----------:|-----------:|------|
-| `h7`    | STM32H753ZI   | 2048 KB| 354.2 KB   | 129.5 KB   | yes  |
-| `u585`  | STM32U585AI   | 2048 KB| 348.2 KB   | 129.5 KB   | yes  |
-| `u5`    | STM32U575ZI-Q | 2048 KB| 371.5 KB   | 129.5 KB   | yes  |
-| `h5`    | STM32H563ZI   | 2048 KB| 358.0 KB   | 97.5 KB    | yes  |
-| `h573`  | STM32H573ZI   | 2048 KB| 340.6 KB   | 97.5 KB    | yes  |
-| `f439`  | STM32F439ZI   | 2048 KB| 354.5 KB   | 145.5 KB   | yes  |
-| `n657`  | STM32N657X0-Q | 2048 KB| 367.7 KB   | 129.5 KB   | yes  |
-| `h7a3`  | STM32H7A3ZI-Q | 2048 KB| 376.0 KB   | 129.5 KB   | yes  |
-| `g491`  | STM32G491RE   | 512 KB | 377.2 KB   | 33.5 KB    | yes  |
-| `l552`  | STM32L552ZE-Q | 512 KB | 371.2 KB   | 33.5 KB    | yes  |
-| `u545`  | STM32U545RE-Q | 512 KB | 348.1 KB   | 129.5 KB   | yes  |
-| `wba52` | STM32WBA52CG  | 1024 KB| 347.7 KB   | 33.5 KB    | yes  |
-| `wb55`  | STM32WB55RG   | 1024 KB| 353.2 KB   | 65.5 KB    | yes  |
+| `h7`    | STM32H753ZI   | 2048 KB| 445.1 KB   | 129.5 KB   | yes  |
+| `h755`  | STM32H755ZI   | 1024 KB| 445.1 KB   | 129.5 KB   | yes  |
+| `u585`  | STM32U585AI   | 2048 KB| 438.8 KB   | 129.5 KB   | yes  |
+| `u5a5`  | STM32U5A5ZJ   | 4096 KB| 438.8 KB   | 129.5 KB   | yes  |
+| `u5`    | STM32U575ZI-Q | 2048 KB| 460.0 KB   | 129.5 KB   | yes  |
+| `h5`    | STM32H563ZI   | 2048 KB| 447.1 KB   | 97.5 KB    | yes  |
+| `h573`  | STM32H573ZI   | 2048 KB| 430.7 KB   | 97.5 KB    | yes  |
+| `h573dk` | STM32H573II   | 2048 KB| 430.7 KB   | 129.5 KB   | yes  |
+| `f439`  | STM32F439ZI   | 2048 KB| 444.3 KB   | 145.4 KB   | yes  |
+| `n657`  | STM32N657X0-Q | 2048 KB| 434.4 KB   | 129.5 KB   | yes  |
+| `h7a3`  | STM32H7A3ZI-Q | 2048 KB| 465.4 KB   | 129.5 KB   | yes  |
+| `g491`  | STM32G491RE   | 512 KB | 465.7 KB   | 41.5 KB    | yes  |
+| `l552`  | STM32L552ZE-Q | 512 KB | 459.7 KB   | 33.5 KB    | yes  |
+| `u545`  | STM32U545RE-Q | 512 KB | 438.8 KB   | 129.5 KB   | yes  |
+| `wba52` | STM32WBA52CG  | 1024 KB| 438.3 KB   | 65.5 KB    | yes  |
+| `wb55`  | STM32WB55RG   | 1024 KB| 443.8 KB   | 65.5 KB    | yes  |
 | `h7s3`  | STM32H7S3L8   | 256 KB | -          | -          | overflow (256 KB flash) |
 | `u083`  | STM32U083RC   | 256 KB | -          | -          | overflow (256 KB flash) |
 | `g071`  | STM32G071RB   | 128 KB | -          | -          | overflow + needs ASN  |
 | `c031`  | STM32C031C6   | 32 KB  | -          | -          | overflow              |
-| `c5a3`  | STM32C5A3ZG   | 1024 KB| -          | -          | needs CMSIS system file |
+| `c5a3`  | STM32C5A3ZG   | 1024 KB| 435.1 KB   | 129.6 KB   | yes  |
 
 Silicon-validated PQC=1 on the H753: full wolfcrypt_test passes including the MLKEM and DILITHIUM self-tests.
 
@@ -518,9 +531,11 @@ Marks which HW IP blocks each chip exposes that `WOLFSSL_STM32_BARE` drives. "-"
 | `f767` | CRYP | HW | HW | - | - | - | test PASS |
 | `g071` | - | - | - | - | - | - | test PASS |
 | `g491` | - | - | HW | - | - | - | bench validated |
-| `h5` | - | HW | HW | - | - | - | test PASS |
-| `h573` | TinyAES | HW | HW | - | HW | HW | silicon validation pending TZEN clear |
+| `h5` | - | HW | HW | V2 (verify only) | - | - | test PASS |
+| `h573` | TinyAES | HW | HW | V2 | HW | HW | no board; build only |
+| `h573dk` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
 | `h7` | CRYP | HW | HW | - | - | - | bench validated |
+| `h755` | CRYP | HW | HW | - | - | - | test PASS |
 | `h723` | - | - | HW | - | - | - | test PASS |
 | `h7a3` | - | - | HW | - | - | - | test PASS at PLL 280 MHz (HSI / M=4 / N=35 / P=2; VOS Scale 0; FLASH 6 WS) |
 | `h7s3` | SAES | HW | HW | V2 | HW | - | test PASS |
@@ -530,9 +545,10 @@ Marks which HW IP blocks each chip exposes that `WOLFSSL_STM32_BARE` drives. "-"
 | `n657` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
 | `u083` | TinyAES | - | HW | - | - | - | test PASS |
 | `u3` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
-| `u5` | - | HW | HW | V2 | - | HW | test PASS |
-| `u545` | - | HW | HW | V2 | - | HW | test PASS |
+| `u5` | - | HW | HW | - | - | - | test PASS |
+| `u545` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
 | `u585` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
+| `u5a5` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
 | `wb55` | TinyAES | - | HW | V1 | - | - | bench validated |
 | `wba52` | TinyAES | HW | HW | V2 | HW | HW | test PASS |
 | `wl55` | TinyAES | - | HW | V1 | - | - | test PASS |
@@ -567,19 +583,23 @@ algorithm's line printed.
 | `f439` | 11.45 | 1.775 | 1.088 | 11.40 | 1.623 | 1.132 | 11.02 | 1.037 | 0.700 | 1.455 | 1.036 | 0.699 | 25.73 | 2.388 | 2.631 | 1.603 | 0.859 | 0.961 |
 | `g071` | 0.098 | - | 0.098 | 0.098 | - | 0.098 | - | - | - | - | - | - | 0.136 | - | 0.136 | 0.055 | - | 0.055 |
 | `g491` | 1.017 | 2.041 | 1.017 | 1.051 | 1.624 | 1.050 | 0.704 | 0.973 | 0.704 | 0.704 | 0.972 | 0.704 | 3.037 | 1.844 | 3.034 | 1.043 | 0.713 | 1.044 |
+| `h573dk` | 6.554 | 0.679 | 0.544 | 6.475 | 0.679 | 0.541 | 6.323 | 0.395 | 0.314 | 6.238 | 0.394 | 0.296 | 9.317 | 1.022 | 0.908 | 0.536 | 0.381 | 0.355 |
 | `h7` | 16.07 | 1.998 | 1.620 | 15.92 | 1.982 | 1.657 | 15.26 | 1.310 | 0.970 | 1.839 | 1.312 | 0.969 | 30.54 | 3.128 | 4.138 | 1.787 | 1.064 | 1.376 |
+| `h755` | 17.43 | 1.673 | 1.340 | 17.21 | 1.649 | 1.382 | 16.38 | 1.113 | 0.800 | 15.87 | 1.113 | 0.777 | 20.51 | 2.580 | 2.658 | 1.459 | 0.938 | 0.967 |
 | `h723` | 0.291 | 0.360 | 0.291 | 0.297 | 0.356 | 0.298 | 0.186 | 0.237 | 0.186 | 0.186 | 0.237 | 0.186 | 0.707 | 0.662 | 0.758 | 0.241 | 0.214 | 0.252 |
 | `h7a3` | 1.164 | 1.446 | 1.164 | 1.216 | 1.439 | 1.215 | 0.746 | 0.956 | 0.746 | 0.746 | 0.956 | 0.744 | 2.694 | 2.829 | 2.805 | 0.947 | 0.875 | 0.983 |
 | `h7s3` | 1.472 | 0.729 | 0.495 | 1.459 | 0.717 | 0.489 | 0.345 | 0.421 | 0.276 | 0.345 | 0.421 | 0.277 | 6.718 | 0.691 | 1.027 | 0.391 | 0.245 | 0.358 |
 | `l4a6` | 0.917 | 0.362 | 0.229 | 0.910 | 0.342 | 0.237 | 0.165 | 0.166 | 0.119 | 0.165 | 0.166 | 0.119 | 3.561 | 0.303 | 0.321 | 0.214 | 0.113 | 0.122 |
 | `u3` | 1.964 | 0.205 | 0.169 | 1.936 | 0.204 | 0.171 | 0.159 | 0.111 | 0.094 | 0.159 | 0.111 | 0.094 | 2.543 | 0.272 | 0.270 | 0.155 | 0.102 | 0.106 |
-| `u585` | 11.05 | 0.818 | 0.655 | 10.87 | 0.819 | 0.655 | 0.741 | 0.482 | 0.385 | 0.741 | 0.482 | 0.383 | 12.83 | 1.299 | 1.247 | 0.943 | 0.485 | 0.492 |
+| `u545` | 13.94 | 1.150 | 0.903 | 13.79 | 1.148 | 0.924 | 13.15 | 0.691 | 0.553 | 12.85 | 0.691 | 0.527 | 18.51 | 1.934 | 1.640 | 1.378 | 0.719 | 0.649 |
+| `u585` | 14.54 | 1.150 | 0.903 | 14.36 | 1.148 | 0.924 | 13.67 | 0.691 | 0.553 | 13.35 | 0.691 | 0.527 | 18.53 | 1.934 | 1.640 | 1.381 | 0.719 | 0.649 |
+| `u5a5` | 13.70 | 1.138 | 0.909 | 13.55 | 1.143 | 0.902 | 13.35 | 0.693 | 0.541 | 13.12 | 0.693 | 0.513 | 22.17 | 1.899 | 1.692 | 1.347 | 0.708 | 0.660 |
 | `wba52` | 8.439 | 0.430 | 0.336 | 8.284 | 0.424 | 0.344 | 0.422 | 0.259 | 0.210 | 0.422 | 0.259 | 0.211 | 7.097 | 0.769 | 0.743 | 0.532 | 0.284 | 0.285 |
 | `wl55` | 2.176 | 0.365 | 0.230 | 2.144 | 0.345 | 0.235 | 0.185 | 0.167 | 0.119 | 0.184 | 0.167 | 0.119 | 0.327 | 0.303 | 0.327 | 0.125 | 0.113 | 0.125 |
 
 #### Asymmetric (ops/sec)
 
-ECDSA P-256 sign/verify only. Boards with HW V2 PKA (`u3` / `u585` /
+ECDSA P-256 sign/verify only. Boards with HW V2 PKA (`u3` / `u585` / `u5a5` / `h573dk` /
 `wba52` / `h7s3` and `c5a3` if RNG-recovered) show a clear step-up vs
 `c` software. Boards without PKA give roughly identical numbers across
 configs (SW math).
@@ -591,13 +611,17 @@ configs (SW math).
 | `f437` | 9.355 | - | 9.346 | 5.137 | - | 5.133 |
 | `f439` | 9.355 | - | 9.346 | 5.137 | - | 5.133 |
 | `g491` | 10.74 | - | 10.77 | 5.888 | - | 5.911 |
+| `h573dk` | 22.88 | 36.40 | 3.515 | 21.42 | 22.20 | 1.934 |
 | `h7` | 12.09 | - | 10.79 | 6.678 | - | 5.900 |
+| `h755` | 9.166 | 107.8 | 9.337 | 5.034 | 68.49 | 5.133 |
 | `h723` | 2.315 | - | 2.006 | 1.280 | - | 1.096 |
 | `h7a3` | 9.099 | - | 8.170 | 5.042 | - | 4.481 |
 | `h7s3` | 22.81 | - | 3.003 | 21.34 | - | 1.654 |
 | `l4a6` | 1.160 | - | 1.159 | 0.638 | - | 0.638 |
 | `u3` | 5.720 | - | 0.991 | 5.343 | - | 0.547 |
-| `u585` | 34.19 | - | 4.415 | 32.17 | - | 2.438 |
+| `u545` | 56.92 | 66.73 | 6.029 | 53.36 | 42.80 | 3.311 |
+| `u585` | 56.92 | 66.73 | 6.024 | 54.16 | 42.80 | 3.314 |
+| `u5a5` | 56.64 | 68.00 | 6.541 | 54.11 | 43.14 | 3.604 |
 | `wba52` | 34.88 | - | 2.725 | 33.04 | - | 1.512 |
 | `wl55` | 3.026 | - | 1.161 | 1.529 | - | 0.639 |
 
@@ -804,13 +828,15 @@ Peak is **2368 B across all eleven RSA/ECC-enabled boards** -- platform-independ
 `WOLFSSL_STM32_BARE`, defines `WOLFSSL_STM32_CUBEMX`, and links ST's
 HAL drivers. wolfcrypt's port/st/stm32.c then dispatches to
 `HAL_CRYP_Encrypt` / `HAL_HASH_*` / `HAL_RNG_*` / `HAL_PKA_*` instead
-of touching CRYP / HASH / RNG / PKA registers directly. All else --
-clock setup, UART, bench inputs -- is byte-identical between BUILD
-flavors so the delta isolates the HAL overhead.
+of touching CRYP / HASH / RNG / PKA registers directly. UART and bench
+inputs are the same in both BUILD flavors, and each row below was captured
+with both builds at the clock shown, so the delta isolates the HAL
+overhead. The U5 builds, bare and CubeMX, run at 160 MHz with the EPOD
+booster.
 
 Captured with `bench_matrix.sh -B cubemx -c bare`. Logs at
-`bench_logs/<board>_cubemx_bare.log`. The DHUK boards (`u3`, `u545`,
-`u585`, `c5a3`) were refreshed at 96/144 MHz on this branch.
+`bench_logs/<board>_cubemx_bare.log`. The DHUK boards `u3`, `u585` and
+`c5a3` were refreshed at 96/144 MHz, and `u545` at 160 MHz.
 
 `c5a3` is a special case: C5 ships ST's new-generation HAL, which has no
 classic CRYP/HASH/PKA/SAES driver, so the cubemx build uses the new-gen
@@ -825,9 +851,11 @@ crypto-callback; correctness is covered by `TARGET=dhuk`/`ccb`).
 | Board | SYSCLK | AES-128-CBC enc bare | AES-128-CBC enc cubemx | AES-128-GCM enc bare | AES-128-GCM enc cubemx | SHA-256 bare | SHA-256 cubemx | ECDSA P-256 sign bare | ECDSA P-256 sign cubemx |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `h7`   | 480 MHz | 16.07 | 10.12   | 15.26 | 8.78   | 30.54 | 33.15 | 12.09 | 10.88 |
+| `h755` | 400 MHz | 17.43 |  7.93   | 16.38 | 7.25   | 20.51 | 21.53 |  9.17 |  8.67 |
 | `f439` | 144 MHz | 11.45 |  7.29   | 11.02 | 6.65   | 25.73 | 25.68 |  9.36 |  9.36 |
-| `u585` |  96 MHz | 11.55 |  5.61   |  0.73 | 5.22   | 12.76 | 21.97 | 34.16 | 34.45 |
-| `u545` |  96 MHz | 11.18 |  5.40   |  0.73 | 5.02   | 12.52 | 20.21 | 34.16 | 34.45 |
+| `u585` | 160 MHz | 14.54 | 6.012 | 13.67 | 5.566 | 18.53 | 17.90 | 56.92 | 56.59 |
+| `u5a5` | 160 MHz | 13.70 | 6.231 | 13.35 | 5.677 | 22.17 | 22.61 | 56.64 | 56.59 |
+| `u545` | 160 MHz | 13.94 |  6.28   | 12.92 | 5.74   | 18.51 | 17.87 | 56.92 | 56.59 |
 | `u3`   |  96 MHz |  9.46 |  4.91   |  0.50 | 4.41   |  7.04 | 11.66 | 33.83 |  5.48 |
 | `c5a3` | 144 MHz | 16.56 | 16.58   |  1.05 | 1.05   |  2.00 |  1.99 | 51.03 | 51.03 |
 | `g491` | 170 MHz |  1.02 |  1.02   |  0.70 | 0.70   |  3.04 |  3.03 | 10.74 | 10.78 |
@@ -836,20 +864,21 @@ crypto-callback; correctness is covered by `TARGET=dhuk`/`ccb`).
 | `wl55` |  16 MHz |  2.18 |  0.87   |  0.18 | 0.14   |  0.33 |  0.33 |  3.03 |  1.16 |
 | `wba52`| 100 MHz |  8.44 |  4.40   |  0.42 | 0.42   |  7.10 | 15.63 | 34.88 |  HW-OK\* |
 | `h7s3` |  64 MHz |  1.47 |  1.92   |  0.35 | 0.42   |  6.72 |  6.52 | 22.81 |  HW-OK\* |
+| `h573dk`|  64 MHz |  6.55 |  3.25   |  6.32 | 3.00   |  9.32 |  8.42 | 22.88 | 22.79 |
+
+The U5 rows (`u545`, `u585`, `u5a5`) were measured with both builds at 160 MHz.
 
 CubeMX HAL overhead per algorithm class (h7/f439 averaged):
 - AES-128-CBC: 36-37% slower under HAL (extra struct setup + memcpy per call)
-- AES-128-GCM: 41% slower under HAL on h7/f439; **u585 is 7x faster** under HAL because BARE U5 GCM does SW GHASH + HW ECB while HAL drives full HW GCM
+- AES-128-GCM: 41% slower under HAL on h7/f439; `u545`, `u585`, `u5a5` and `h573dk` run the bare HW GCM engine and are 56%, 59%, 57% and 53% slower under HAL (12.92 vs 5.74, 13.67 vs 5.57, 13.35 vs 5.68, 6.32 vs 3.00)
 - SHA-256: roughly identical (HAL_HASH is a thin shim)
 - ECDSA P-256 sign: identical on h7/f439 (both go through SW SP-math; H753 and F439 have no PKA)
 
-`u545` / `u585` cubemx asymmetric cells need a long sweep (`-t 1800`): the
-cubemx RNG-conditioning stall (see "Cubemx silicon caveats" below) inflates
-the per-test reseed, so the default-timeout sweep expires in the symmetric
-section. With the longer sweep both complete -- ECDSA P-256 sign is 34.45
-ops/sec on both, equal to their bare HW-PKA columns (34.16), confirming the
-CubeMX HAL-PKA path reaches HW parity on the U5 family. The bare path is
-unaffected by the stall.
+`u545` cubemx ECDSA P-256 sign is 56.59 ops/sec against 56.92 bare,
+confirming the CubeMX HAL-PKA path reaches HW parity on the U5 family. The
+`u585` cubemx asymmetric cells were captured with a long sweep
+(`-t 1800`) because of the cubemx RNG-conditioning stall (see "Cubemx
+silicon caveats" below); the bare path is unaffected by the stall.
 
 Some interesting deltas in the newly-validated rows:
 - `u3` cubemx ECDSA P-256 sign is **6x slower** than BARE (5.48 vs
@@ -860,10 +889,10 @@ Some interesting deltas in the newly-validated rows:
 - `c5a3` bare and cubemx columns match to within noise (16.56 vs 16.58
   CBC, 51.03 vs 51.03 ECDSA sign): the C5 cubemx build runs the same
   direct-register crypto as bare, so there is no HAL overhead to pay.
-- `u3` / `u545` / `u585` AES-128-GCM is **7-9x faster** under HAL (e.g.
-  u3 0.50 -> 4.41) because BARE U5 GCM does SW GHASH + HW ECB while the
-  HAL drives the full HW GCM block; SHA-256 is likewise faster under HAL
-  (HW HASH vs BARE SW SHA).
+- `u3` AES-128-GCM is **9x faster** under HAL (0.50 -> 4.41) because its
+  bare cell predates the bare HW GCM engine (SW GHASH + HW ECB) while the
+  HAL drives the full HW GCM block; SHA-256 is likewise faster under HAL on
+  `u3` (HW HASH vs BARE SW SHA).
 - `g491` and `h723` show **cubemx slightly faster than BARE** on
   ECDSA sign + SHA-256. Both chips have no AES/HASH/PKA HW so both
   paths run SW math; the cubemx binary's HAL_Init enables ICACHE /
@@ -890,8 +919,8 @@ Some interesting deltas in the newly-validated rows:
   application calls HAL_PKA_Init(&hpka) after clock/uart init,
   ECDSA HW PKA works on every V2 board. wba52 / u585 / h7s3
   silicon-validated post-fix; e.g. u585 cubemx ECDSA P-256 sign
-  now does 34.45 ops/sec vs BARE u585 34.19 ops/sec (effectively
-  identical). The -248 was NOT a multi-curve quirk in wolfssl --
+  now does 56.59 ops/sec vs BARE u585 56.92 ops/sec at 160 MHz
+  (effectively identical). The -248 was NOT a multi-curve quirk in wolfssl --
   it was just an uninitialized PKA handle.
 - `l4a6` cubemx: LPUART1 output is garbled regardless of source
   (HSI vs PCLK1 tried) -- baud-rate / fck-lookup mismatch. l4a6
@@ -1103,12 +1132,12 @@ Format the per-board section as:
 |---------|---------------------------------------|
 | `test`  | `wolfcrypt/test/test.c` - KAT vectors |
 | `bench` | `wolfcrypt/benchmark/benchmark.c`     |
-| `dhuk`  | `src/main_dhuk.c` - DHUK ECC sign + GMAC (u3/u585/u545) |
+| `dhuk`  | `src/main_dhuk.c` - DHUK ECC sign + GMAC (u3/u585/u5a5/u545/h573dk) |
 | `ccb`   | `src/main_ccb.c` - CCB-protected ECDSA via wc_ecc_sign_hash (u3, bare + cubemx) |
 | `ccbhal`| `src/main_ccbhal.c` - ST HAL_CCB reference flow (u3, cubemx) |
-| `cbonly`| `src/main_cbonly.c` - callback-only ECDSA + AES-GCM + HMAC-SHA256 + TRNG on HW, `STM32_BARE_CB_ONLY` flash-strip (u3/u585/u545/c5a3/c562) |
-| `aesplain`| `src/main_aesplain.c` - plaintext-key AES vs DHUK-seed AES selected per `Aes` by devId (u3/u585/u545/c5a3/c562) |
-| `plaingcm`| `src/main_plaingcm.c` - direct `wc_Stm32_Aes_Gcm()` HW AES-GCM KAT, no SW fallback (f437/f439/h7/h7s3/u3/u585/u545/l4a6/l562/wba52/n657) |
+| `cbonly`| `src/main_cbonly.c` - callback-only ECDSA + AES-GCM + HMAC-SHA256 + TRNG on HW, `STM32_BARE_CB_ONLY` flash-strip (u3/u585/u5a5/u545/h573dk/c5a3/c562) |
+| `aesplain`| `src/main_aesplain.c` - plaintext-key AES vs DHUK-seed AES selected per `Aes` by devId (u3/u585/u5a5/u545/h573dk/c5a3/c562) |
+| `plaingcm`| `src/main_plaingcm.c` - direct `wc_Stm32_Aes_Gcm()` HW AES-GCM KAT, no SW fallback (f437/f439/h7/h755/h7s3/u3/u585/u5a5/u545/h573dk/l4a6/l562/wba52/n657) |
 | `cubeaes`| `src/main_cubeaes.c` - CubeMX AES crypto-callback AES-GCM KATs, `WOLF_CRYPTO_CB_ONLY_AES` (u3, cubemx) |
 | `cubecrypto`| `src/main_cubecrypto.c` - CubeMX HW ECDSA (PKA) + CCB ECDSA + AES-GCM all via the callback (u3, cubemx) |
 

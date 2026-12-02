@@ -17,7 +17,8 @@
 
 #include "board.h"
 
-#if defined(STM32_BOARD_H7) || defined(STM32_BOARD_H723) || \
+#if defined(STM32_BOARD_H7) || defined(STM32_BOARD_H755) || \
+    defined(STM32_BOARD_H723) || \
       defined(STM32_BOARD_H7A3)
     #include "stm32h7xx.h"
 #elif defined(STM32_BOARD_H7S3)
