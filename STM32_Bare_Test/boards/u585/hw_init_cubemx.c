@@ -2,12 +2,11 @@
  *
  * Copyright (C) 2026 wolfSSL Inc.
  *
- * HAL-based bring-up that mirrors the BARE-metal config in
- * boards/u585/hw_init.c so BUILD=cubemx and BUILD=bare benchmarks are
- * directly comparable. Target SYSCLK is 96 MHz from HSI 16 MHz via PLL1:
- *   HSI(16) -> /M=1 -> 16 MHz -> *N=12 -> VCO=192 MHz -> /R=2 = 96 MHz
- * VOS Range 1 alone (no EPOD booster -- EPOD doesn't latch on IOT02A;
- * 96 MHz is the validated ceiling without booster engagement).
+ * HAL-based bring-up. Target SYSCLK is 160 MHz from HSI 16 MHz via PLL1:
+ *   HSI(16) -> /M=1 -> 16 MHz -> *N=20 -> VCO=320 MHz -> /R=2 = 160 MHz
+ * at VOS Range 1; HAL_PWREx_ControlVoltageScaling(SCALE1) enables the EPOD
+ * booster and HAL_RCC_ClockConfig waits for BOOSTRDY. Same clock as the
+ * BARE-metal init in boards/u585/hw_init.c.
  * USART1 on PA9/PA10 AF7 @ 115200, fed from PCLK2 = SYSCLK.
  * HSI48 for RNG kernel clock (default RNGSEL on U5 is HSI48 = 00).
  */
@@ -19,6 +18,7 @@
 #include "board.h"
 
 static UART_HandleTypeDef s_huart1;
+static uint32_t s_sysclk_hz = 160000000u;
 
 /* The wolfssl port_st_stm32.c CUBEMX+PKA path expects the application
  * to provide the PKA handle as a global. We define it here; HAL_PKA_Init
@@ -39,21 +39,24 @@ static int clock_init_cubemx(void)
     RCC_OscInitTypeDef osc = {0};
     RCC_ClkInitTypeDef clk = {0};
 
-    /* VOS Range 1 -- supports up to 100 MHz without the EPOD booster. */
+    __HAL_RCC_PWR_CLK_ENABLE();
+
+    /* VOS Range 1; the HAL also sets BOOSTEN here. */
     if (HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1)
             != HAL_OK) {
         return -1;
     }
 
-    /* HSI16 + HSI48 + PLL1 on; PLL1 source HSI16 -> 96 MHz */
+    /* HSI16 + HSI48 + PLL1 on; PLL1 source HSI16 -> 160 MHz */
     osc.OscillatorType = RCC_OSCILLATORTYPE_HSI | RCC_OSCILLATORTYPE_HSI48;
     osc.HSIState   = RCC_HSI_ON;
+    osc.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
     osc.HSI48State = RCC_HSI48_ON;
     osc.PLL.PLLState  = RCC_PLL_ON;
     osc.PLL.PLLSource = RCC_PLLSOURCE_HSI;
     osc.PLL.PLLMBOOST = RCC_PLLMBOOST_DIV1;
     osc.PLL.PLLM      = 1;
-    osc.PLL.PLLN      = 12;
+    osc.PLL.PLLN      = 20;
     osc.PLL.PLLP      = 2;
     osc.PLL.PLLQ      = 2;
     osc.PLL.PLLR      = 2;
@@ -71,7 +74,7 @@ static int clock_init_cubemx(void)
     clk.APB1CLKDivider = RCC_HCLK_DIV1;
     clk.APB2CLKDivider = RCC_HCLK_DIV1;
     clk.APB3CLKDivider = RCC_HCLK_DIV1;
-    if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_3) != HAL_OK) {
+    if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_4) != HAL_OK) {
         return -1;
     }
     return 0;
@@ -134,15 +137,18 @@ void board_init(void)
 
     SystemInit();
     (void)HAL_Init();
-    (void)clock_init_cubemx();
+    if (clock_init_cubemx() != 0) {
+        SystemCoreClockUpdate();
+        s_sysclk_hz = SystemCoreClock;
+    }
     (void)uart_init_cubemx();
     (void)pka_init_cubemx();
-    board_common_systick_init(96000000u);
+    board_common_systick_init(s_sysclk_hz);
 }
 
 uint32_t board_sysclk_hz(void)
 {
-    return 96000000u;
+    return s_sysclk_hz;
 }
 
 const char *board_name(void)

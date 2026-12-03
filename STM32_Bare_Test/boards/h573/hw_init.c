@@ -3,7 +3,7 @@
  * Copyright (C) 2026 wolfSSL Inc.
  *
  * Direct-register board init for NUCLEO-H573ZI:
- *   - HSI 64 MHz as SYSCLK (no PLL); flash latency 1WS at default VOS
+ *   - HSI 64 MHz as SYSCLK (no PLL); VOS0, flash latency 2WS
  *   - USART3 on PD8 (TX) / PD9 (RX) AF7, 115200 8N1, routed to ST-LINK VCP
  *   - Crypto: AES + HASH + RNG + SAES + PKA + DHUK (full set, vs H563
  *     which has only HASH + RNG + PKA). The third TZ=0 DHUK silicon
@@ -94,8 +94,15 @@ void board_putc(int ch)
 static void clock_init(void)
 {
     /* HSI is on by default at reset (64 MHz). Keep it as SYSCLK.
-     * Set 1 wait state for flash at 64 MHz, default VOS. */
-    FLASH->ACR = (FLASH->ACR & ~FLASH_ACR_LATENCY_Msk) | (1u << FLASH_ACR_LATENCY_Pos);
+     * Raise the core voltage to VOS0 (highest range) first: at the
+     * reset-default low VOS, 64 MHz with a single wait state is under-
+     * specified and causes intermittent flash instruction-fetch bus
+     * errors (IBUSERR) once non-trivial code runs. VOS0 puts 64 MHz
+     * comfortably in spec. */
+    PWR->VOSCR = (PWR->VOSCR & ~PWR_VOSCR_VOS_Msk) | PWR_VOSCR_VOS_Msk; /* VOS0 */
+    while ((PWR->VOSSR & PWR_VOSSR_VOSRDY) == 0u) { }
+    /* Set 2 wait states for flash at 64 MHz / VOS0 (1WS minimum; +1 margin). */
+    FLASH->ACR = (FLASH->ACR & ~FLASH_ACR_LATENCY_Msk) | (2u << FLASH_ACR_LATENCY_Pos);
 
     /* AHB / APB prescalers = 1 (default); SYSCLK source = HSI (default).
      * Nothing more to do unless we want a higher SYSCLK (HSI -> PLL would
