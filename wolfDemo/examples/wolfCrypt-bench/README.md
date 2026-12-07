@@ -132,7 +132,7 @@ Connect to the USB-C port at 115200 8N1. Every run clears the terminal and
 prints a banner, followed by the benchmark:
 
 ```
-wolfSSL STM32U585 @ 160 MHz, hardware accelerated
+wolfSSL STM32U585 @ 160 MHz, hardware accelerated + asm
 wolfSSL 5.9.4 (CONFIG=hw), benchmark run 1
 setting stack relative offset reference mark in benchmark_test to +112
 wolfCrypt Benchmark (block bytes 1024, min 1.0 sec each)

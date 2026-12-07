@@ -1255,16 +1255,19 @@ class Dashboard(object):
         self.digits.draw(theme, format_value(value), GAUGE_CX, GAUGE_CY - 75)
         self.draw_progress(theme)
 
-    def tile(self, n, label, value, detail="", colour=TEXT):
+    def tile(self, n, label, value, detail="", colour=TEXT, wide=False):
+        """One of the tiles under the gauge. A wide one has its row to
+        itself."""
         screen = self.screen
         x = MARGIN + (n % 2) * (TILE_W + TILE_GAP)
         y = self.tiles_y + (n // 2) * (TILE_H + TILE_GAP)
-        screen.fill(BLACK, x, y, TILE_W, TILE_H)
-        screen.fill(RULE, x, y, TILE_W, 2)
-        screen.text(label, 30, GREY, x, y + 28)
-        screen.text(value, 64, colour, x, y + 72, clip_w=TILE_W)
-        screen.text(detail, 30, GREY, x, y + 116, clip_w=TILE_W)
-        screen.mark(screen.rect(x, y, TILE_W, TILE_H))
+        w = 2 * TILE_W + TILE_GAP if wide else TILE_W
+        screen.fill(BLACK, x, y, w, TILE_H)
+        screen.fill(RULE, x, y, w, 2)
+        screen.text(label, 30, GREY, x, y + 28, clip_w=w)
+        screen.text(value, 64, colour, x, y + 72, clip_w=w)
+        screen.text(detail, 30, GREY, x, y + 116, clip_w=w)
+        screen.mark(screen.rect(x, y, w, TILE_H))
 
     def draw_tiles(self):
         r = self.shown
@@ -1287,9 +1290,9 @@ class Dashboard(object):
                                 len(self.ratios)) if self.ratios else 1.0
                 self.tile(2, label, "x %.2f" % (r.rate() / base),
                           "x %.2f over this run" % mean,
-                          THEMES[PQ][3])
+                          THEMES[PQ][3], wide=True)
             else:
-                self.tile(2, label, "-")
+                self.tile(2, label, "-", wide=True)
 
     def bar_sprite(self, theme, width, ghost):
         """A bar of the chart at its full height: the gauge colours from
@@ -1471,7 +1474,7 @@ class Dashboard(object):
 
     def start_run(self, line, now):
         """The banner at the start of a run: "wolfSSL STM32U585 @ 160 MHz,
-        hardware accelerated\""""
+        hardware accelerated + asm\""""
         if line.startswith("wolfSSL "):
             line = line[8:]
         self.info[0] = line or self.info[0]

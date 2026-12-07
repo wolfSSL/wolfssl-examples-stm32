@@ -41,7 +41,9 @@
 /* Pause between benchmark runs */
 #define BENCH_RUN_DELAY_MS 5000
 
-#ifdef WOLFDEMO_CONFIG_HW
+#if defined(WOLFDEMO_CONFIG_HW) && defined(WOLFDEMO_ARMASM)
+    #define BENCH_ACCEL_DESC "hardware accelerated + asm"
+#elif defined(WOLFDEMO_CONFIG_HW)
     #define BENCH_ACCEL_DESC "hardware accelerated"
 #else
     #define BENCH_ACCEL_DESC "software only"
