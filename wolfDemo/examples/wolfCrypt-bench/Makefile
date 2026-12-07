@@ -10,6 +10,8 @@
 #   make CONFIG=c    bench      # wolfCrypt benchmark, pure software
 #   make CONFIG=hw   test       # wolfCrypt test, STM32 HW crypto + asm
 #   make CONFIG=c    test       # wolfCrypt test, pure software
+#   make DISPLAY=1              # benchmark with an IPS Display 3 Click
+#   make DISPLAY=1 DISPLAY2=1   # and an IPS Display 2 Click next to it
 #   make size-report            # aggregate size across all built configs
 #   make flash                  # OpenOCD flash (same TARGET / CONFIG vars)
 #
@@ -19,6 +21,9 @@
 #   OPENOCD_INTERFACE = stlink                      (or jlink)
 #   OPT               = -O3                         (compiler optimisation)
 #   ARMASM            = 1                           (0: no Thumb-2 asm in hw)
+#   DISPLAY           = 0                           (1: IPS Display 3 Click)
+#   DISPLAY_SOCKET    = 1                           (mikroBUS socket, 1 or 2)
+#   DISPLAY2          = 0                           (1: IPS Display 2 Click)
 # ---------------------------------------------------------------------------
 
 # ----- Toolchain -----------------------------------------------------------
@@ -58,6 +63,32 @@ ifeq ($(filter $(ARMASM),0 1),)
 endif
 HW_ARMASM := $(and $(filter hw,$(CONFIG)),$(filter 1,$(ARMASM)))
 
+# DISPLAY=1 shows the benchmark results on a MIKROE IPS Display 3 Click in
+# mikroBUS socket DISPLAY_SOCKET (src/display.c, src/lcd.c). The click cannot
+# be detected, so it is off by default: each result takes about 0.7 s longer
+# to show. TARGET=test does not use the display.
+#
+# DISPLAY2=1 adds a board of the results on a MIKROE IPS Display 2 Click in
+# the other socket (src/display2.c). It is drawn with the first display, so
+# it needs DISPLAY=1 and takes no extra time.
+DISPLAY        ?= 0
+DISPLAY_SOCKET ?= 1
+DISPLAY2       ?= 0
+ifeq ($(filter $(DISPLAY),0 1),)
+  $(error DISPLAY must be one of: 0 | 1)
+endif
+ifeq ($(filter $(DISPLAY_SOCKET),1 2),)
+  $(error DISPLAY_SOCKET must be one of: 1 | 2)
+endif
+ifeq ($(filter $(DISPLAY2),0 1),)
+  $(error DISPLAY2 must be one of: 0 | 1)
+endif
+ifeq ($(DISPLAY2)-$(DISPLAY),1-0)
+  $(error DISPLAY2=1 needs DISPLAY=1)
+endif
+BENCH_DISPLAY  := $(and $(filter bench,$(TARGET)),$(filter 1,$(DISPLAY)))
+BENCH_DISPLAY2 := $(and $(BENCH_DISPLAY),$(filter 1,$(DISPLAY2)))
+
 BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
 
 # ----- MCU / arch flags ----------------------------------------------------
@@ -74,6 +105,12 @@ ifneq ($(HW_ARMASM),)
 endif
 ifeq ($(TARGET),bench)
   VARIANT_DEFS += -DWOLFDEMO_BENCH
+endif
+ifneq ($(BENCH_DISPLAY),)
+  VARIANT_DEFS += -DWOLFDEMO_DISPLAY -DWOLFDEMO_DISPLAY_SOCKET=$(DISPLAY_SOCKET)
+endif
+ifneq ($(BENCH_DISPLAY2),)
+  VARIANT_DEFS += -DWOLFDEMO_DISPLAY2
 endif
 
 # ----- Include paths -------------------------------------------------------
@@ -141,6 +178,15 @@ SRC_C  := \
   src/system_stm32u5xx.c \
   src/stm32u5xx_it.c
 
+ifneq ($(BENCH_DISPLAY),)
+SRC_C += \
+  src/display.c \
+  src/lcd.c
+endif
+ifneq ($(BENCH_DISPLAY2),)
+SRC_C += src/display2.c
+endif
+
 SRC_ASM := src/startup_stm32u585xx.s
 
 # STM32Cube HAL - compile only modules enabled in hal_conf.h
@@ -174,6 +220,13 @@ HAL_SOURCES += \
   stm32u5xx_hal_hash.c \
   stm32u5xx_hal_hash_ex.c \
   stm32u5xx_hal_pka.c
+endif
+
+# The displays are on SPI1
+ifneq ($(BENCH_DISPLAY),)
+HAL_SOURCES += \
+  stm32u5xx_hal_spi.c \
+  stm32u5xx_hal_spi_ex.c
 endif
 
 HAL_SRC := $(addprefix $(HAL_SRC_DIR)/,$(HAL_SOURCES))

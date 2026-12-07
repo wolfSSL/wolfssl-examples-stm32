@@ -36,11 +36,22 @@ extern uint8_t _estack[];          /* top of the stack */
 extern uint8_t _Min_Stack_Size[];  /* stack size */
 
 /* hw_init.c */
-void hw_init(void);
-int  board_bt2_pressed(void);
+void     hw_init(void);
+int      board_bt2_pressed(void);
+uint32_t board_millis(void);
 
 /* leds.c */
 void leds_bark(void);
 void leds_fade_run(void);
+
+/* display.c, the IPS Display 3 Click dashboard (DISPLAY=1) */
+void display_init(void);
+void display_run_start(unsigned long run);
+void display_putc(char c);
+void display_idle(uint32_t ms);
+
+/* Two lines for the header of the IPS Display 2 Click results board
+ * (DISPLAY2=1), at most 23 characters each */
+void display_info(const char *line1, const char *line2);
 
 #endif /* WOLFDEMO_BOARD_H */

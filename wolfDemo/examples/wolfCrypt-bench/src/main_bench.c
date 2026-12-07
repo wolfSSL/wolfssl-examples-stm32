@@ -22,8 +22,9 @@
 /*
  * Runs the wolfCrypt benchmark on the wolfDemo board in a loop, with a pause
  * between runs. Output goes to USART1 (the USB-C port) and each line makes
- * the wolf bark on the LED bars. Hold BT2 during reset for the LED-only demo
- * instead.
+ * the wolf bark on the LED bars. With DISPLAY=1 an IPS Display 3 Click shows
+ * each result as well, and with DISPLAY2=1 an IPS Display 2 Click keeps a
+ * board of them. Hold BT2 during reset for the LED-only demo instead.
  */
 
 #include "stm32u5xx_hal.h"
@@ -46,6 +47,15 @@
     #define BENCH_ACCEL_DESC "software only"
 #endif
 
+/* The same for the header of the results board */
+#if defined(WOLFDEMO_CONFIG_HW) && defined(WOLFDEMO_ARMASM)
+    #define BENCH_ACCEL_SHORT "HW crypto + asm"
+#elif defined(WOLFDEMO_CONFIG_HW)
+    #define BENCH_ACCEL_SHORT "HW crypto"
+#else
+    #define BENCH_ACCEL_SHORT "software"
+#endif
+
 /* current_time stub for benchmark (WOLFSSL_USER_CURRTIME) */
 double current_time(int reset)
 {
@@ -66,6 +76,19 @@ int main(void)
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
+#ifdef WOLFDEMO_DISPLAY
+    display_init();
+#endif
+#ifdef WOLFDEMO_DISPLAY2
+    {
+        char mcu[24];
+
+        snprintf(mcu, sizeof(mcu), "STM32U585 @ %lu MHz",
+                 (unsigned long)(HAL_RCC_GetSysClockFreq() / 1000000u));
+        display_info(mcu, LIBWOLFSSL_VERSION_STRING " " BENCH_ACCEL_SHORT);
+    }
+#endif
+
 #ifdef HAVE_STACK_SIZE_VERBOSE
     /* Fill the stack with a known pattern so the benchmark can report the
      * peak stack use of each algorithm */
@@ -74,6 +97,10 @@ int main(void)
 
     while (1) {
         run++;
+
+#ifdef WOLFDEMO_DISPLAY
+        display_run_start(run);
+#endif
 
         /* Clear the terminal and print the banner */
         printf("\x1b[2J\x1b[H");
@@ -85,6 +112,10 @@ int main(void)
 
         (void)benchmark_test(NULL);
 
+#ifdef WOLFDEMO_DISPLAY
+        display_idle(BENCH_RUN_DELAY_MS);
+#else
         HAL_Delay(BENCH_RUN_DELAY_MS);
+#endif
     }
 }

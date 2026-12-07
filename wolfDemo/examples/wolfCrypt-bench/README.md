@@ -14,6 +14,11 @@ Each bark takes about a third of a second and holds up the output while it
 runs. The benchmark stops its timer before it prints each result, so the
 barks make each run longer but do not change the results.
 
+With `DISPLAY=1` the results are also shown on a round
+[IPS Display 3 Click](#display), animated just before each bark. With
+`DISPLAY2=1` as well, a square [IPS Display 2 Click](#results-board) next to
+it keeps a board of the run.
+
 ## Board
 
 | Item | Value |
@@ -26,6 +31,7 @@ barks make each run longer but do not change the results.
 | Crypto HW | AES (TinyAES), HASH, PKA, TRNG |
 | LEDs | PB12, PB13, PB14, PB15 (right to left, smallest bar to largest) |
 | Buttons | BT1 - PB4, BT2 - PB5 |
+| Display | Optional IPS Display 3 Click (`DISPLAY=1`) and IPS Display 2 Click (`DISPLAY2=1`) on SPI1 in the mikroBUS sockets |
 
 ## Requirements
 
@@ -66,6 +72,14 @@ make flash TARGET=test
 # Pure software benchmark, for comparison
 make CONFIG=c bench
 make flash CONFIG=c
+
+# Benchmark with an IPS Display 3 Click in mikroBUS socket 1
+make DISPLAY=1
+make flash DISPLAY=1
+
+# The same with an IPS Display 2 Click in mikroBUS socket 2 as well
+make DISPLAY=1 DISPLAY2=1
+make flash DISPLAY=1 DISPLAY2=1
 ```
 
 If wolfSSL or STM32CubeU5 are somewhere else:
@@ -153,6 +167,89 @@ On macOS the port is `/dev/cu.usbserial-*` instead of `/dev/ttyUSB0`.
 
 Then set the switch back to "RUN" and press RESET.
 
+## Display
+
+`make DISPLAY=1` adds a dashboard on a
+[MIKROE IPS Display 3 Click](https://www.mikroe.com/ips-display-3-click), a
+0.99" round IPS panel of 128x115 pixels with a GC9107 controller. Fit the
+click in mikroBUS socket 1, or in socket 2 and build with `DISPLAY_SOCKET=2`.
+
+The panel is a circle with a flat bottom edge, so the dashboard is laid out
+as a speedometer:
+
+- A segmented gauge runs clockwise from the bottom left to the bottom right.
+  It is a log scale, from 0.1 to 100 MiB/s for ciphers, hashes and MACs and
+  from 1 to 3162 ops/s for public key operations.
+- Inside it are the algorithm, the operation, the result to four digits and
+  its unit.
+- The gap at the bottom has the number of the result, and from the second run
+  on the number of results in a run and a progress bar.
+- The colours follow the kind of algorithm: blue for ciphers, hashes and
+  MACs, orange for public key and green for post-quantum.
+
+When a result is printed a ring pulses out from the centre of the display,
+the number counts from the previous result to the new one and the gauge
+sweeps to its new position. The wolf then barks, so the pulse appears to
+carry on up the LED bars. The gauge also sweeps up and back at the start of
+each run, and counts down the pause between runs.
+
+The animation takes about 0.65 seconds and, like the bark, it holds up the
+output while it runs and nothing is drawn while a benchmark is being timed.
+It makes each run about a minute longer and does not change the results.
+
+The click has no MISO connection, so it cannot be detected and the display
+is off by default. `TARGET=test` does not use it.
+
+| Click | mikroBUS | Socket 1 | Socket 2 | Use |
+|-------|----------|----------|----------|-----|
+| SCK | SCK | PA1 | PA1 | SPI1 clock, 20 MHz |
+| SDI | MOSI | PA7 | PA7 | SPI1 data |
+| CS | CS | PA0 | PA3 | Chip select |
+| DC | INT | PB1 | PB2 | Data / command |
+| BCK | PWM | PA8 | PA11 | Backlight |
+| RST | RST | NRST | NRST | Reset, shared with the MCU |
+
+### Results board
+
+`make DISPLAY=1 DISPLAY2=1` adds a second display in the other mikroBUS
+socket: a
+[MIKROE IPS Display 2 Click](https://www.mikroe.com/ips-display-2-click), a
+1.54" square IPS panel of 240x240 pixels with an ST7789V2 controller. The
+speedometer shows the result that has just been measured and this one keeps
+the rest of the run in view. From top to bottom it has:
+
+- The MCU, its clock, the wolfSSL version and whether the build uses the
+  STM32 crypto hardware and the Thumb-2 assembly.
+- A chart with a bar for every result of the run, on the same log scale and
+  in the same colours as the gauge. The bars of the previous run stay behind
+  it, dimmed, so the chart is always full after the first run.
+- The last four results. Each has the algorithm and the result, with the
+  operation, the peak stack use the benchmark reported and the unit under
+  them, and a bar. The list scrolls up as each result arrives.
+- The run number, the result counter and a progress bar.
+
+Between runs the list is replaced by a summary: how long the run took and
+which result used the most stack.
+
+It is drawn from the speedometer's animation, at the same moments, so it
+does not add to the length of a run. Only the parts of the picture that
+change are sent to the panel.
+
+It needs `DISPLAY=1`, and like the first display it cannot be detected. Its
+pins are the same apart from the backlight, which is on AN:
+
+| Click | mikroBUS | Socket 1 | Socket 2 | Use |
+|-------|----------|----------|----------|-----|
+| SCK | SCK | PA1 | PA1 | SPI1 clock, 20 MHz |
+| SDI | MOSI | PA7 | PA7 | SPI1 data |
+| CS | CS | PA0 | PA3 | Chip select |
+| RS | INT | PB1 | PB2 | Data / command |
+| BCK | AN | PA2 | PA4 | Backlight |
+| RST | RST | NRST | NRST | Reset, shared with the MCU |
+
+If the picture is the wrong way up for how the click sits on the board, set
+`LCD2_ROTATION` in [src/lcd.c](src/lcd.c) to 90, 180 or 270.
+
 ## Example Results
 
 wolfSSL `master` at 160 MHz, built with the default `OPT=-O3`:
@@ -197,6 +294,11 @@ wolfCrypt-bench/
 |   |-- board.h              # Board support API
 |   |-- hw_init.c            # Clock, GPIO, UART, printf retarget, crypto MSP
 |   |-- leds.c               # LED bark for each line and the BT2 LED demo
+|   |-- display.c            # Benchmark dashboard for the display (DISPLAY=1)
+|   |-- display2.c           # Results board for a second display (DISPLAY2=1)
+|   |-- display.h            # What the two of them share
+|   |-- lcd.c, lcd.h         # IPS Display 3 Click (GC9107) and IPS Display 2
+|   |                        # Click (ST7789V2) panel drivers
 |   |-- stubs.c              # _sbrk, time() and file syscall stubs
 |   |-- stm32u5xx_hal_conf.h # HAL module selection
 |   |-- stm32u5xx_it.c       # Interrupt handlers (SysTick)
@@ -217,8 +319,11 @@ wolfCrypt-bench/
 | `OPENOCD_INTERFACE` | `stlink` | OpenOCD probe for `make flash`: `stlink` or `jlink` |
 | `OPT` | `-O3` | Compiler optimisation. `-O2` gives a `CONFIG=hw` image about 100 KB smaller and about 6% slower |
 | `ARMASM` | `1` | `0` leaves the Thumb-2 assembly out of `CONFIG=hw` (needed for wolfSSL v5.9.4-stable) |
+| `DISPLAY` | `0` | `1` shows the benchmark on an [IPS Display 3 Click](#display) |
+| `DISPLAY_SOCKET` | `1` | mikroBUS socket the display is in: `1` or `2` |
+| `DISPLAY2` | `0` | `1` adds the [results board](#results-board) on an IPS Display 2 Click in the other socket. Needs `DISPLAY=1` |
 
-Changing `OPT`, `ARMASM` or any other compiler flag rebuilds
+Changing `OPT`, `ARMASM`, `DISPLAY` or any other compiler flag rebuilds
 `build/<TARGET>-<CONFIG>` from scratch.
 
 ## Notes

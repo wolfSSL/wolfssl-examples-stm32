@@ -26,6 +26,7 @@
  *          HSI48 is the RNG kernel clock
  * UART:    USART1 on PA9 (TX) / PA10 (RX) via the CH340G, 115200 8N1
  * LEDs:    PB12, PB13, PB14, PB15 (right to left), active-high
+ * Display: optional IPS Display 3 Click on SPI1, see lcd.c (DISPLAY=1)
  * Buttons: BT1 on PB4, BT2 on PB5, active-low with external pull-ups
  * Crypto:  AES, HASH, PKA and RNG clocks are enabled from the HAL MSP
  *          callbacks below when wolfCrypt initialises each peripheral
@@ -51,8 +52,9 @@ static void Error_Handler(void)
 }
 
 /* UART printf retarget. Each '\n' is sent as "\r\n" for serial terminals.
- * Once each line is out the wolf barks on the LED bars, so the LEDs track the
- * benchmark output. The bark blocks, which keeps it out of the benchmark's
+ * Once each line is out the display, if there is one, animates to the result
+ * on that line and then the wolf barks on the LED bars, so they both track
+ * the benchmark output. Both block, which keeps them out of the benchmark's
  * timed sections. */
 int __io_putchar(int ch)
 {
@@ -72,6 +74,9 @@ int _write(int file, char *ptr, int len)
             __io_putchar('\r');
         }
         __io_putchar(ptr[i]);
+#ifdef WOLFDEMO_DISPLAY
+        display_putc(ptr[i]);
+#endif
         if (ptr[i] == '\n') {
             leds_bark();
         }
@@ -179,6 +184,12 @@ void hw_init(void)
 int board_bt2_pressed(void)
 {
     return HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_5) == GPIO_PIN_RESET;
+}
+
+/* Milliseconds since reset */
+uint32_t board_millis(void)
+{
+    return HAL_GetTick();
 }
 
 /* HAL MSP callbacks for USART1 */
