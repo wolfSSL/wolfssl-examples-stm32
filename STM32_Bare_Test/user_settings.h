@@ -694,8 +694,14 @@ extern "C" {
 /* ---------------------------------------------------------------------- */
 #define WC_ASYNC_DEV_SIZE (320+24)
 
-/* Single-threaded bare-metal, no filesystem */
-#define SINGLE_THREADED
+/* Single-threaded bare-metal, no filesystem. TARGET=aesrace runs FreeRTOS
+ * tasks with the CRYP clock switched per operation. */
+#ifdef STM32_AES_RACE
+    #define FREERTOS
+    #define STM32_HW_CLOCK_AUTO
+#else
+    #define SINGLE_THREADED
+#endif
 #define NO_FILESYSTEM
 #define NO_WRITEV
 #define NO_WOLFSSL_SMALL_STACK

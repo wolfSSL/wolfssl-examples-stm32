@@ -92,12 +92,18 @@ static volatile uint32_t s_uptime_ms;
 #ifdef STM32_BUILD_CUBEMX
 extern void HAL_IncTick(void);
 #endif
+#ifdef STM32_AES_RACE
+extern void board_rtos_tick(void);
+#endif
 
 void SysTick_Handler(void)
 {
     s_uptime_ms++;
 #ifdef STM32_BUILD_CUBEMX
     HAL_IncTick();
+#endif
+#ifdef STM32_AES_RACE
+    board_rtos_tick();
 #endif
 }
 

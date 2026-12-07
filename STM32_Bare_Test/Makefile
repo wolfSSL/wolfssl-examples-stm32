@@ -54,8 +54,8 @@ endif
 ifeq ($(filter $(CONFIG),c asm bare),)
   $(error CONFIG must be one of: c | asm | bare)
 endif
-ifeq ($(filter $(TARGET),test bench dhuk mtls stsaes ccb ccbhal c5rng c5sign cbonly puf cubeaes cubecrypto aesplain plaingcm gcmalign v8sha3),)
-  $(error TARGET must be one of: test | bench | dhuk | mtls | stsaes | ccb | ccbhal | c5rng | c5sign | cbonly | puf | cubeaes | cubecrypto | aesplain | plaingcm | gcmalign | v8sha3)
+ifeq ($(filter $(TARGET),test bench dhuk mtls stsaes ccb ccbhal c5rng c5sign cbonly puf cubeaes cubecrypto aesplain plaingcm gcmalign v8sha3 aesrace),)
+  $(error TARGET must be one of: test | bench | dhuk | mtls | stsaes | ccb | ccbhal | c5rng | c5sign | cbonly | puf | cubeaes | cubecrypto | aesplain | plaingcm | gcmalign | v8sha3 | aesrace)
 endif
 # c5rng: bare register-level STM32C5 HW-RNG conditioning probe (no wolfCrypt).
 # c5sign: bare STM32C5 PROTECTED ECDSA-sign probe driving ST's NIST P-256 CAVP
@@ -642,6 +642,36 @@ ifeq ($(TARGET),cubecrypto)
   endif
   COMMON_DEFS += -DWOLFSSL_STM32_PKA -DWOLFSSL_DHUK -DWOLF_CRYPTO_CB \
                  -DWOLFSSL_STM32_CCB -DSTM32_CUBE_CRYPTO_ONLY
+endif
+
+# Two FreeRTOS tasks running HW AES-CBC and AES-GCM at once with
+# STM32_HW_CLOCK_AUTO on the HAL build: catches one task switching the CRYP
+# clock off while the other is mid-operation. FREERTOS_DIR is a FreeRTOS-Kernel
+# checkout; the port is wired for Cortex-M33 without TrustZone.
+ifeq ($(TARGET),aesrace)
+  ifneq ($(BUILD),cubemx)
+    $(error TARGET=aesrace requires BUILD=cubemx)
+  endif
+  ifneq ($(CONFIG),bare)
+    $(error TARGET=aesrace requires CONFIG=bare)
+  endif
+  ifeq ($(filter $(BOARD),h573dk h573),)
+    $(error TARGET=aesrace requires BOARD=h573dk or h573)
+  endif
+  FREERTOS_DIR ?= $(HOME)/GitHub/FreeRTOS-Kernel
+  ifeq ($(wildcard $(FREERTOS_DIR)/tasks.c),)
+    $(error TARGET=aesrace needs FREERTOS_DIR=<FreeRTOS-Kernel checkout>)
+  endif
+  FREERTOS_PORT := $(FREERTOS_DIR)/portable/GCC/ARM_CM33_NTZ/non_secure
+  SRC_C += \
+    $(FREERTOS_DIR)/tasks.c \
+    $(FREERTOS_DIR)/list.c \
+    $(FREERTOS_DIR)/queue.c \
+    $(FREERTOS_DIR)/portable/MemMang/heap_4.c \
+    $(FREERTOS_PORT)/port.c \
+    $(FREERTOS_PORT)/portasm.c
+  INCLUDES += -I$(FREERTOS_DIR)/include -I$(FREERTOS_PORT)
+  COMMON_DEFS += -DSTM32_AES_RACE
 endif
 
 ALL_C_SRC := $(SRC_C) $(WC_SRC)
