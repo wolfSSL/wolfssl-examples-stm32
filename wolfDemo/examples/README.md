@@ -43,6 +43,69 @@ be able to talk to the TPM. Make sure you backup `stm32h7xx_hal_spi.c` first.
 The wolfTPM configuration will also be erased by such an action, and that should
 be backed-up too.
 
+## [bench_dash.py](bench_dash.py)
+
+This script takes the live wolfCrypt benchmark output via UART and fills a
+screen with it, in the style of the board's own displays: the speedometer for
+the result that has just been measured, a chart of the whole run with the run
+before it faintly behind, a table of every result, and the stack use. It is
+meant for a Raspberry Pi and a monitor next to the board at a trade show, and
+is light enough for an original Pi Zero.
+
+It needs Python 3 with `pygame`, and `pyserial` if it is there. Nothing else
+is used at run time, so it works with no network, but install these while
+there is one:
+
+```
+sudo apt install python3-pygame python3-serial
+```
+
+Usage (on a Raspberry Pi, or any Linux console with no desktop):
+
+```
+python3 bench_dash.py /dev/ttyUSB0
+```
+
+With no desktop running it draws straight to the framebuffer, `/dev/fb0`, so
+Pi OS Lite is all it needs. The user has to be in the `video` and `dialout`
+groups, which the first user of Pi OS is. Ctrl-C stops it.
+
+To make a Pi into a display that starts this when it is switched on, see
+[pi-display](pi-display/README.md).
+
+The board can be plugged in before or after the script starts, and unplugged
+and plugged back in: the script waits for the port. The numbering of the
+results and the comparison with the run before start with the first run it
+sees from the beginning.
+
+The picture scales to the screen. `--stats` prints how long the frames took
+when the script stops.
+
+Usage (on a desktop, in Linux, macOS or Windows):
+
+```
+pip3 install pygame pyserial
+python3 bench_dash.py /dev/ttyUSB0
+```
+
+This fills the screen, and Esc or `q` leaves. `--window 1280x720` uses a
+window instead.
+
+The wolf in the corner is drawn from [wolfssl_logo.svg](wolfssl_logo.svg),
+which the script looks for next to itself, and is left out if the file is not
+there.
+
+Other options:
+
+| Option | What it does |
+|--------|--------------|
+| `--logo FILE` | Another SVG file for the logo |
+| `--demo` | Made up results, with no board |
+| `--replay FILE` | Play back a capture of the UART output, `--speed N` times faster |
+| `--record FILE` | Save each complete run, to compare others with |
+| `--baseline FILE` | Show each result against a run saved with `--record`, such as a `CONFIG=sw` run against the hardware one |
+| `--fb DEV`, `--fb-mode WxHxBPP` | Draw to a framebuffer other than `/dev/fb0`, or to a file |
+
 ## [bench_tui.py](bench_tui.py)
 
 This script takes the live wolfCrypt benchmark output via UART and displays it

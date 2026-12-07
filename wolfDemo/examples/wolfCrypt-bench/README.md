@@ -8,7 +8,8 @@ algorithms the hardware does not cover.
 The benchmark runs in a loop with a 5 second pause between runs. Each line of
 output makes the wolf bark, a quick fade along the LED "bark bars" from the
 smallest to the largest. The output can be shown as a live table with
-[bench_tui.py](../bench_tui.py).
+[bench_tui.py](../bench_tui.py), or as a full screen dashboard with
+[bench_dash.py](../bench_dash.py).
 
 Each bark takes about a third of a second and holds up the output while it
 runs. The benchmark stops its timer before it prints each result, so the
@@ -148,7 +149,8 @@ current Bytes    =         0
 The memory summary at the end comes from wolfSSL's memory tracker, which
 also provides the per-line heap figures.
 
-To show it as a live table, see [bench_tui.py](../README.md#bench_tuipy).
+To show it as a live table, see [bench_tui.py](../README.md#bench_tuipy). To
+fill a screen with it, see [bench_dash.py](../README.md#bench_dashpy).
 
 Hold **BT2** while pressing RESET (or powering on) to run an LED-only demo
 instead, which cross-fades the LED bars.

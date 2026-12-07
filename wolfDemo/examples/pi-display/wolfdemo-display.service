@@ -1,0 +1,29 @@
+# Shows the wolfDemo wolfCrypt benchmark full screen on the HDMI display:
+# bench_dash.py, drawing straight to the framebuffer. Installed by setup.sh.
+
+[Unit]
+Description=wolfDemo wolfCrypt benchmark display
+After=console-setup.service getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=wolfdemo
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/wolfdemo/bench_dash.py --fb /dev/fb0 \
+    /dev/wolfdemo 115200
+# The Pi Zero has a single core, keep background jobs from delaying the display
+Nice=-10
+# tty1 is the service's terminal, which lets it stop the text console from
+# drawing over the picture
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
