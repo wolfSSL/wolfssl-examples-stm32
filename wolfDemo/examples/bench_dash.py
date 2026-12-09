@@ -425,20 +425,64 @@ def serial_lines(port, baud, stop, status):
 # ----- Where the picture goes ------------------------------------------------
 
 class WindowOutput(object):
-    """A pygame window, or the whole screen"""
+    """A pygame window, or the whole screen. The dashboard draws on a
+    surface of its own and the parts that change are copied to the window.
+    A window system can throw away what a window holds, or give it a new
+    surface of another size, most of all for a window that fills the
+    screen, so the whole picture is put back whenever the window is
+    uncovered, moved to another surface or resized."""
+
+    XRGB = (0xFF0000, 0x00FF00, 0x0000FF, 0)
+    SETTLE_S = 0.25         # for the window system to place a new window
+    REDRAW = ("VIDEOEXPOSE", "VIDEORESIZE", "ACTIVEEVENT", "WINDOWSHOWN",
+              "WINDOWEXPOSED", "WINDOWRESIZED", "WINDOWSIZECHANGED",
+              "WINDOWMAXIMIZED", "WINDOWRESTORED", "WINDOWFOCUSGAINED")
 
     def __init__(self, pygame, size):
         self.pygame = pygame
         pygame.display.init()
         if size:
-            self.surface = pygame.display.set_mode(size)
+            pygame.display.set_mode(size)
         else:
-            self.surface = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             pygame.mouse.set_visible(False)
         pygame.display.set_caption("wolfCrypt benchmark")
+        # The window may not get the size that was asked for: a desktop
+        # can shrink one that is as large as the screen. Find out before
+        # the picture is laid out.
+        until = time.monotonic() + self.SETTLE_S
+        while time.monotonic() < until:
+            pygame.event.pump()
+            time.sleep(0.02)
+        window = pygame.display.get_surface()
+        self.surface = pygame.Surface(window.get_size(), 0, 32, self.XRGB)
+        self.redraw = set(getattr(pygame, name) for name in self.REDRAW
+                          if hasattr(pygame, name))
+        self.whole = True       # the window needs all of the picture
 
     def present(self, rects):
-        self.pygame.display.update(rects)
+        pygame = self.pygame
+        window = pygame.display.get_surface()
+        if window is None:
+            return
+        picture = self.surface
+        if window.get_size() != picture.get_size():
+            # No longer the size the picture was laid out for: fit it in
+            pw, ph = picture.get_size()
+            ww, wh = window.get_size()
+            scale = min(ww / float(pw), wh / float(ph))
+            size = (max(1, int(pw * scale)), max(1, int(ph * scale)))
+            window.fill(BLACK)
+            window.blit(pygame.transform.smoothscale(picture, size),
+                        ((ww - size[0]) // 2, (wh - size[1]) // 2))
+            pygame.display.flip()
+            return
+        if self.whole:
+            self.whole = False
+            rects = [window.get_rect()]
+        for rect in rects:
+            window.blit(picture, rect, rect)
+        pygame.display.update(rects)
 
     def quit_requested(self):
         pygame = self.pygame
@@ -448,6 +492,10 @@ class WindowOutput(object):
             if event.type == pygame.KEYDOWN and \
                     event.key in (pygame.K_ESCAPE, pygame.K_q):
                 return True
+            if event.type in self.redraw:
+                self.whole = True
+        if self.whole:
+            self.present([])
         return False
 
     def close(self):
