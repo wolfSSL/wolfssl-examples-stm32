@@ -213,6 +213,9 @@ static void put_ip(ip4 ip)
 
 static int getc_nb(void)
 {
+    /* a latched overrun blocks reception */
+    if ((USART2->ISR & USART_ISR_ORE) != 0u)
+        USART2->ICR = USART_ICR_ORECF;
     if ((USART2->ISR & USART_ISR_RXNE_RXFNE) == 0u)
         return -1;
     return (int)(USART2->RDR & 0xFFu);
