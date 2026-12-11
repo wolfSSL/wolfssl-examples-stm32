@@ -3,6 +3,7 @@
 #   make                      build build/app.bin (unsigned, link address behind
 #                             the wolfBoot header in the BOOT partition)
 #   make BENCH=1              also run the TLS handshake benchmark at boot
+#   make DUALBANK=1           for wolfBoot's bank swap update (DUALBANK_SWAP=1)
 #   make OTA_GROUP=WOLFSSL_SECP256R1MLKEM768   key share used for the OTA check
 #
 # wolfBoot must be configured and built first (it generates include/target.h);
@@ -56,6 +57,10 @@ WB_CFLAGS := $(CPU) -Os -g -ffunction-sections -fdata-sections -mlong-calls \
     -DWOLFBOOT_HASH_SHA256 -DIMAGE_HEADER_SIZE=$(IMAGE_HEADER_SIZE) \
     -DWOLFBOOT_SIGN_ML_DSA -I$(WOLFBOOT_ROOT) -I$(WOLFBOOT_ROOT)/include \
     -I$(TOP)/include
+ifeq ($(DUALBANK),1)
+  CFLAGS += -DOTA_DUALBANK
+  WB_CFLAGS += -DDUALBANK_SWAP=1
+endif
 
 APP_SRCS := $(TOP)/src/main.c \
     $(WOLFIP_ROOT)/src/port/stm32c5a3/startup.c \

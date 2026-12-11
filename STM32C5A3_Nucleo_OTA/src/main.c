@@ -629,6 +629,47 @@ static void bench_groups(void)
 /* ------------------------------------------------------------------------ */
 static uint8_t ota_buf[OTA_CHUNK] __attribute__((aligned(16)));
 
+#ifdef OTA_DUALBANK
+/* A bank swap wolfBoot erases a rejected image along with its state, so the
+ * version being installed is kept in a backup register across the reset. */
+#define OTA_PENDING_MAGIC 0x4F544150u
+
+static void backup_unlock(void)
+{
+    RCC->APB3ENR |= RCC_APB3ENR_RTCAPBEN;
+    (void)RCC->APB3ENR;
+    PWR->RTCCR |= PWR_RTCCR_DRTCP;
+}
+
+static int update_refused(uint32_t *ver)
+{
+    uint32_t magic;
+
+    backup_unlock();
+    magic = TAMP->BKP0R;
+    *ver = TAMP->BKP1R;
+    TAMP->BKP0R = 0;
+    return magic == OTA_PENDING_MAGIC && *ver != g_version;
+}
+#else
+static int update_refused(uint32_t *ver)
+{
+    return ota_update_refused(ver);
+}
+#endif
+
+static void install_update(void)
+{
+#ifdef OTA_DUALBANK
+    backup_unlock();
+    TAMP->BKP1R = ota_update_version();
+    TAMP->BKP0R = OTA_PENDING_MAGIC;
+#endif
+    ota_update_trigger();
+    delay_ms(50);
+    NVIC_SystemReset();
+}
+
 static void ota_check(void)
 {
     WOLFSSL *ssl;
@@ -740,9 +781,7 @@ static void ota_check(void)
     putu(ms ? (got / ms) : 0u);
     puts_(" KB/s)\n");
     puts_("OTA: triggering wolfBoot update, rebooting\n");
-    ota_update_trigger();
-    delay_ms(50);
-    NVIC_SystemReset();
+    install_update();
 }
 
 /* ------------------------------------------------------------------------ */
@@ -783,7 +822,7 @@ int main(void)
         puts_("New firmware booted: confirmed with wolfBoot_success()\n");
     {
         uint32_t rv;
-        if (ota_update_refused(&rv)) {
+        if (update_refused(&rv)) {
             puts_("wolfBoot REFUSED the staged update (version ");
             putu(rv);
             puts_("): failed verification or downgrade. Still running "
@@ -854,9 +893,7 @@ int main(void)
             puts_("Installing the image staged in UPDATE (version ");
             putu(ota_update_version());
             puts_("), rebooting\n");
-            ota_update_trigger();
-            delay_ms(50);
-            NVIC_SystemReset();
+            install_update();
         }
         btn_prev = btn;
     }

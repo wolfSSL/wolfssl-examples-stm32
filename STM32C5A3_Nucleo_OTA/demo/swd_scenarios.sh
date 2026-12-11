@@ -8,7 +8,8 @@
 # Usage: swd_scenarios.sh <ST-LINK SN> <uart-monitor label> <log dir>
 set -u
 SN=$1; LABEL=$2; LOGDIR=$3
-OUT=$(cd "$(dirname "$0")" && pwd)/out
+DEMO=$(cd "$(dirname "$0")" && pwd)
+OUT=$DEMO/out
 PROG=${PROG:-STM32_Programmer_CLI}
 LOG=/tmp/uart-monitor/latest/$LABEL.log
 PTY=/tmp/uart-monitor/pty/$LABEL
@@ -33,11 +34,8 @@ stage() {      # stage <image>: erase UPDATE + SWAP (sectors 64-120, which
 ready() { OFF=$(stat -c %s "$LOG"); capture "$1" "Ready:" 90; }
 
 echo "1. factory flash (wolfBoot + v1), first boot"
-"$PROG" -c port=swd sn=$SN mode=UR -ob displ 2>/dev/null | grep -q 'SWAP_BANK *: 0x1' && \
-    "$PROG" -c port=swd sn=$SN mode=UR -ob SWAP_BANK=0 > /dev/null 2>&1
 OFF=$(stat -c %s "$LOG")
-"$PROG" -c port=swd sn=$SN mode=UR -e all -d "$OUT/wolfboot.bin" 0x08000000 \
-    -d "$OUT/app_v1_signed.bin" 0x08010000 -v -rst > /dev/null 2>&1
+"$DEMO/factory.sh" $SN "$OUT" > /dev/null 2>&1
 capture 1_first_boot_v1 "Ready:" 90
 
 echo "2. stage v2 in UPDATE, install"
