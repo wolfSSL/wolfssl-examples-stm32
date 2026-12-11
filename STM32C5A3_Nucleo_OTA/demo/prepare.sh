@@ -7,17 +7,27 @@
 #
 # Environment: WOLFBOOT_ROOT WOLFSSL_ROOT WOLFIP_ROOT (as for the Makefile),
 #              HYBRID=1 for the hybrid signature, BENCH=1 for the handshake
-#              benchmark at boot, STLINK_SN to pin the probe.
+#              benchmark at boot, DUALBANK=1 for the bank swap update (images
+#              in demo/out/dualbank), STLINK_SN to pin the probe.
 set -e
 DEMO=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$DEMO/demo/out
+BUILD=$DEMO/build
+CONFIG=stm32c5.config
+UPDATE=0x08080000
+if [ "${DUALBANK:-0}" = "1" ]; then
+    OUT=$OUT/dualbank
+    BUILD=$BUILD/dualbank
+    CONFIG=stm32c5-dualbank.config
+    UPDATE=0x08090000
+fi
 WOLFBOOT_ROOT=${WOLFBOOT_ROOT:-$DEMO/../../wolfboot}
 STLINK_SN=${STLINK_SN:-<ST-LINK serial>}
 mkdir -p "$OUT"
 
 echo "== wolfBoot (WOLFBOOT_ROOT=$WOLFBOOT_ROOT)"
 cd "$WOLFBOOT_ROOT"
-cp config/examples/stm32c5.config .config
+cp config/examples/$CONFIG .config
 sed -i '/^SIGN?=/d' .config
 cat >> .config <<EOF
 SIGN=ML_DSA
@@ -55,9 +65,10 @@ make wolfboot.bin
 cp wolfboot.bin "$OUT/"
 
 echo "== OTA application"
-make -C "$DEMO" clean
-make -C "$DEMO" BENCH="${BENCH:-0}" WOLFBOOT_ROOT="$WOLFBOOT_ROOT"
-cp "$DEMO/build/app.bin" "$OUT/app.bin"
+make -C "$DEMO" BUILD="$BUILD" clean
+make -C "$DEMO" BUILD="$BUILD" BENCH="${BENCH:-0}" DUALBANK="${DUALBANK:-0}" \
+    WOLFBOOT_ROOT="$WOLFBOOT_ROOT"
+cp "$BUILD/app.bin" "$OUT/app.bin"
 
 echo "== sign v1 v2 v3"
 for v in 1 2 3; do
@@ -79,13 +90,11 @@ EOF
 
 cat > "$OUT/flash_cmds.txt" <<EOF
 # Factory image: wolfBoot + signed v1 (full chip erase first)
-STM32_Programmer_CLI -c port=swd sn=$STLINK_SN mode=UR -e all \\
-    -d $OUT/wolfboot.bin 0x08000000 \\
-    -d $OUT/app_v1_signed.bin 0x08010000 -v -rst
+$DEMO/demo/factory.sh $STLINK_SN $OUT
 
 # Stage v2 directly into UPDATE over SWD (no network), then trigger from the app
 STM32_Programmer_CLI -c port=swd sn=$STLINK_SN mode=UR \\
-    -d $OUT/app_v2_signed.bin 0x08080000 -v -rst
+    -d $OUT/app_v2_signed.bin $UPDATE -v -rst
 
 # OTA server (host): serve v2, then v3, then the tampered v3, then v1 (downgrade)
 $DEMO/host/ota_server -c $DEMO/certs -f $OUT/app_v2_signed.bin

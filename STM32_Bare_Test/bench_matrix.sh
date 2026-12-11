@@ -41,7 +41,9 @@ declare -A PTY_NAME=(
     [g491]=NUCLEO_G491RE_UART
     [h5]=NUCLEO_H563ZI_UART
     [h573]=NUCLEO_H573ZI_UART
+    [h573dk]=STM32H573I_DK_UART
     [h7]=NUCLEO_H753ZI_UART
+    [h755]=NUCLEO_H755ZI_Q_UART
     [h723]=NUCLEO_H723ZG_UART
     [h7a3]=NUCLEO_H7A3ZI_Q_UART
     [h7s3]=NUCLEO_H7S3L8_UART
@@ -54,6 +56,7 @@ declare -A PTY_NAME=(
     [u5]=NUCLEO_U575ZI_Q_UART
     [u545]=NUCLEO_U545RE_Q_UART
     [u585]=B_U585I_IOT02A_UART
+    [u5a5]=NUCLEO_U5A5ZJ_Q_UART
     # v8 has no UART yet -- console is a .noinit RAM buffer read over SWD.
     # This name is aspirational; not a working capture source until UART lands.
     [v8]=STM32_STLINK_V3_UART_34313937
@@ -76,8 +79,8 @@ declare -A SKIP_BOARD_CONFIG=(
 )
 
 # ---- Argument parsing ----------------------------------------------------
-ALL_BOARDS=(c562 c5a3 f207 f303 f437 f439 f767 g071 g474 g491 h5 h573 h7 h723 \
-            h7a3 h7s3 l4a6 l552 l562 n657 u083 u3 u5 u545 u585 v8 wb55 wba52 wl55)
+ALL_BOARDS=(c562 c5a3 f207 f303 f437 f439 f767 g071 g474 g491 h5 h573 h573dk h7 h755 h723 \
+            h7a3 h7s3 l4a6 l552 l562 n657 u083 u3 u5 u545 u585 u5a5 v8 wb55 wba52 wl55)
 ALL_CONFIGS=(bare asm c)
 
 BOARDS_ARG=""

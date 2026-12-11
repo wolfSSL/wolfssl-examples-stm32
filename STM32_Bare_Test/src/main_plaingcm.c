@@ -10,8 +10,9 @@
  * produced it.
  *
  * Boards whose silicon carries an AES IP with a HW GCM mode (the Makefile
- * enforces the same list): CRYP IP on f437 / f439 / h7; TinyAES (routed to SAES
- * on h7s3 / n657) on h7s3 / u3 / u585 / u545 / l4a6 / l562 / wba52 / n657.
+ * enforces the same list): CRYP IP on f437 / f439 / h7 / h755; TinyAES (routed
+ * to SAES on h7s3 / n657) on h7s3 / u3 / u585 / u545 / u5a5 / h573dk / l4a6 /
+ * l562 / wba52 / n657.
  * Not c5a3 / c562: the STM32C5 CMSIS names the GCM phase field AES_CR_CPHASE
  * rather than AES_CR_GCMPH, and wolfSSL only abstracts that rename on the
  * DHUK/SAES path, so the plaintext-key wc_Stm32_Aes_Gcm() is the

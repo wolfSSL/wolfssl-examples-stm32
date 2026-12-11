@@ -14,7 +14,7 @@
 # Targets (TARGET=):
 #   test  - wolfCrypt KAT/self-test
 #   bench - wolfCrypt benchmark
-#   dhuk  - DHUK ECC sign + GMAC tests (u3/u585/u545 only)
+#   dhuk  - DHUK ECC sign + GMAC tests (SAES + DHUK boards only)
 #
 # Examples:
 #   make BOARD=h5  CONFIG=bare TARGET=test
@@ -47,15 +47,15 @@ PQC      ?= 0
 MLDSA_SET ?= all
 STACK    ?= 0
 
-ifeq ($(filter $(BOARD),c031 h5 h573 h7 h7a3 h7s3 h723 u5 u3 u585 u545 u083 f207 f303 f437 f439 f767 wb55 wl55 g071 g474 g491 wba52 n657 c562 c5a3 l4a6 l552 l562 v8),)
-  $(error BOARD must be one of: c031 | h5 | h573 | h7 | h7a3 | h7s3 | h723 | u5 | u3 | u585 | u545 | u083 | f207 | f303 | f437 | f439 | f767 | wb55 | wl55 | g071 | g474 | g491 | wba52 | n657 | c562 | c5a3 | l4a6 | l552 | l562 | v8)
+ifeq ($(filter $(BOARD),c031 h5 h573 h573dk h7 h755 h7a3 h7s3 h723 u5 u3 u585 u5a5 u545 u083 f207 f303 f437 f439 f767 wb55 wl55 g071 g474 g491 wba52 n657 c562 c5a3 l4a6 l552 l562 v8),)
+  $(error BOARD must be one of: c031 | h5 | h573 | h573dk | h7 | h755 | h7a3 | h7s3 | h723 | u5 | u3 | u585 | u5a5 | u545 | u083 | f207 | f303 | f437 | f439 | f767 | wb55 | wl55 | g071 | g474 | g491 | wba52 | n657 | c562 | c5a3 | l4a6 | l552 | l562 | v8)
 endif
 
 ifeq ($(filter $(CONFIG),c asm bare),)
   $(error CONFIG must be one of: c | asm | bare)
 endif
-ifeq ($(filter $(TARGET),test bench dhuk mtls stsaes ccb ccbhal c5rng c5sign cbonly puf cubeaes cubecrypto aesplain plaingcm gcmalign v8sha3),)
-  $(error TARGET must be one of: test | bench | dhuk | mtls | stsaes | ccb | ccbhal | c5rng | c5sign | cbonly | puf | cubeaes | cubecrypto | aesplain | plaingcm | gcmalign | v8sha3)
+ifeq ($(filter $(TARGET),test bench dhuk mtls stsaes ccb ccbhal c5rng c5sign cbonly puf cubeaes cubecrypto aesplain plaingcm gcmalign v8sha3 aesrace),)
+  $(error TARGET must be one of: test | bench | dhuk | mtls | stsaes | ccb | ccbhal | c5rng | c5sign | cbonly | puf | cubeaes | cubecrypto | aesplain | plaingcm | gcmalign | v8sha3 | aesrace)
 endif
 # c5rng: bare register-level STM32C5 HW-RNG conditioning probe (no wolfCrypt).
 # c5sign: bare STM32C5 PROTECTED ECDSA-sign probe driving ST's NIST P-256 CAVP
@@ -481,7 +481,7 @@ ifeq ($(TARGET),mtls)
   # SAES + DHUK + PKA boards additionally run the client key as a
   # device-wrapped blob; everywhere else the same handshake uses an ordinary
   # key, so the target is a plain TLS 1.3 mutual-auth regression test.
-  ifneq ($(filter $(BOARD),u3 u585 u545),)
+  ifneq ($(filter $(BOARD),u3 u585 u5a5 u545 h573dk),)
     # Only CONFIG=bare enables the PKA the wrapped key needs; any other config
     # would quietly build the ordinary-key path on a device-key board.
     ifneq ($(CONFIG),bare)
@@ -496,7 +496,7 @@ endif
 # DHUK crypto-callback test app (GMAC + AES-ECB + ECDSA sign). The ECC
 # sign route requires SAES + DHUK + PKA together, so this target is
 # limited to the boards that carry all three (u3 = U385, u585 = U585,
-# u545 = U545). Other DHUK-only or PKA-less parts (e.g. u5 = U575, which
+# u545 = U545, u5a5 = U5A5, h573dk = H573). Other DHUK-only or PKA-less parts (e.g. u5 = U575, which
 # has neither SAES nor PKA) would fail to link. -DWOLFSSL_DHUK plus
 # -DWOLF_CRYPTO_CB enable the vendor-neutral DHUK device; the optional
 # exact-key unwrap primitive stays gated behind -DWOLFSSL_STM32_DHUK_UNWRAP.
@@ -504,8 +504,8 @@ ifeq ($(TARGET),dhuk)
   # c562 is excluded: the STM32C562 device header in the C5 DFP defines no
   # SAES (and no AES_CR_KEYSEL_0) at all, unlike stm32c5a3xx.h, so every
   # DHUK target fails to compile there. Re-add once a DFP with SAES ships.
-  ifeq ($(filter $(BOARD),u3 u585 u545 c5a3),)
-    $(error TARGET=dhuk requires a SAES+DHUK board: u3 u585 u545 c5a3)
+  ifeq ($(filter $(BOARD),u3 u585 u5a5 u545 h573dk c5a3),)
+    $(error TARGET=dhuk requires a SAES+DHUK board: u3 u585 u5a5 u545 h573dk c5a3)
   endif
   COMMON_DEFS += -DWOLFSSL_DHUK
   # DHUK routes through the wolfCrypt crypto-callback framework
@@ -556,8 +556,8 @@ ifeq ($(TARGET),cbonly)
   # c562 is excluded: the STM32C562 device header in the C5 DFP defines no
   # SAES (and no AES_CR_KEYSEL_0) at all, unlike stm32c5a3xx.h, so every
   # DHUK target fails to compile there. Re-add once a DFP with SAES ships.
-  ifeq ($(filter $(BOARD),u3 u585 u545 c5a3),)
-    $(error TARGET=cbonly requires a SAES+DHUK board: u3 u585 u545 c5a3)
+  ifeq ($(filter $(BOARD),u3 u585 u5a5 u545 h573dk c5a3),)
+    $(error TARGET=cbonly requires a SAES+DHUK board: u3 u585 u5a5 u545 h573dk c5a3)
   endif
   COMMON_DEFS += -DWOLFSSL_DHUK -DWOLF_CRYPTO_CB -DSTM32_BARE_CB_ONLY
   ifeq ($(SECURE),1)
@@ -574,8 +574,8 @@ ifeq ($(TARGET),aesplain)
   # c562 is excluded: the STM32C562 device header in the C5 DFP defines no
   # SAES (and no AES_CR_KEYSEL_0) at all, unlike stm32c5a3xx.h, so every
   # DHUK target fails to compile there. Re-add once a DFP with SAES ships.
-  ifeq ($(filter $(BOARD),u3 u585 u545 c5a3),)
-    $(error TARGET=aesplain requires a SAES+DHUK board: u3 u585 u545 c5a3)
+  ifeq ($(filter $(BOARD),u3 u585 u5a5 u545 h573dk c5a3),)
+    $(error TARGET=aesplain requires a SAES+DHUK board: u3 u585 u5a5 u545 h573dk c5a3)
   endif
   COMMON_DEFS += -DWOLFSSL_DHUK -DWOLF_CRYPTO_CB -DSTM32_BARE_CB_ONLY
   # SECURE=1: same TZEN=1 secure-state build as dhuk / ccb / cbonly (see the
@@ -589,9 +589,9 @@ endif
 # Direct HW AES-GCM (plaintext key) check -- calls wc_Stm32_Aes_Gcm() with no SW
 # fallback and verifies against a published whole-block vector. Confirms the bare
 # HW GCM engine does encrypt + decrypt-verify. Needs a board whose silicon carries
-# an AES IP with a HW GCM mode: the CRYP IP on f437/f439/h7, or the TinyAES IP
-# (routed to SAES on h7s3/n657) with AES_CR_GCMPH on h7s3/u3/u585/u545/l4a6/
-# l562/wba52/n657.
+# an AES IP with a HW GCM mode: the CRYP IP on f437/f439/h7/h755, or the TinyAES
+# IP (routed to SAES on h7s3/n657) with AES_CR_GCMPH on h7s3/u3/u585/u545/u5a5/
+# h573dk/l4a6/l562/wba52/n657.
 # Excluded on purpose: u5 (U575), f767 (F767ZI) and l552 (L552ZE) have no AES IP
 # at all (NO_STM32_CRYPTO in user_settings.h). c5a3/c562 do have the IP, but the
 # STM32C5 CMSIS names the GCM phase field AES_CR_CPHASE instead of AES_CR_GCMPH,
@@ -599,8 +599,8 @@ endif
 # path -- the plaintext-key wc_Stm32_Aes_Gcm() compiles to the
 # CRYPTOCB_UNAVAILABLE stub there. Use TARGET=aesplain on C5 instead.
 ifeq ($(TARGET),plaingcm)
-  ifeq ($(filter $(BOARD),f437 f439 h7 h7s3 u3 u585 u545 l4a6 l562 wba52 n657),)
-    $(error TARGET=plaingcm requires a board with STM32 AES-GCM HW: f437 f439 h7 h7s3 u3 u585 u545 l4a6 l562 wba52 n657)
+  ifeq ($(filter $(BOARD),f437 f439 h7 h755 h7s3 u3 u585 u5a5 u545 h573dk l4a6 l562 wba52 n657),)
+    $(error TARGET=plaingcm requires a board with STM32 AES-GCM HW: f437 f439 h7 h755 h7s3 u3 u585 u5a5 u545 h573dk l4a6 l562 wba52 n657)
   endif
 endif
 # CubeMX AES crypto-callback test -- verifies WOLF_CRYPTO_CB_ONLY_AES works on
@@ -642,6 +642,36 @@ ifeq ($(TARGET),cubecrypto)
   endif
   COMMON_DEFS += -DWOLFSSL_STM32_PKA -DWOLFSSL_DHUK -DWOLF_CRYPTO_CB \
                  -DWOLFSSL_STM32_CCB -DSTM32_CUBE_CRYPTO_ONLY
+endif
+
+# Two FreeRTOS tasks running HW AES-CBC and AES-GCM at once with
+# STM32_HW_CLOCK_AUTO on the HAL build: catches one task switching the CRYP
+# clock off while the other is mid-operation. FREERTOS_DIR is a FreeRTOS-Kernel
+# checkout; the port is wired for Cortex-M33 without TrustZone.
+ifeq ($(TARGET),aesrace)
+  ifneq ($(BUILD),cubemx)
+    $(error TARGET=aesrace requires BUILD=cubemx)
+  endif
+  ifneq ($(CONFIG),bare)
+    $(error TARGET=aesrace requires CONFIG=bare)
+  endif
+  ifeq ($(filter $(BOARD),h573dk h573),)
+    $(error TARGET=aesrace requires BOARD=h573dk or h573)
+  endif
+  FREERTOS_DIR ?= $(HOME)/GitHub/FreeRTOS-Kernel
+  ifeq ($(wildcard $(FREERTOS_DIR)/tasks.c),)
+    $(error TARGET=aesrace needs FREERTOS_DIR=<FreeRTOS-Kernel checkout>)
+  endif
+  FREERTOS_PORT := $(FREERTOS_DIR)/portable/GCC/ARM_CM33_NTZ/non_secure
+  SRC_C += \
+    $(FREERTOS_DIR)/tasks.c \
+    $(FREERTOS_DIR)/list.c \
+    $(FREERTOS_DIR)/queue.c \
+    $(FREERTOS_DIR)/portable/MemMang/heap_4.c \
+    $(FREERTOS_PORT)/port.c \
+    $(FREERTOS_PORT)/portasm.c
+  INCLUDES += -I$(FREERTOS_DIR)/include -I$(FREERTOS_PORT)
+  COMMON_DEFS += -DSTM32_AES_RACE
 endif
 
 ALL_C_SRC := $(SRC_C) $(WC_SRC)

@@ -12,7 +12,7 @@ The application runs in the wolfBoot BOOT partition. It asks the host OTA server
 
 - NUCLEO-C5A3ZG with Ethernet to the same network as the host
 - `arm-none-eabi-gcc` and `STM32_Programmer_CLI`
-- Sibling checkouts of [wolfSSL](https://github.com/wolfSSL/wolfssl), [wolfIP](https://github.com/wolfSSL/wolfip) and [wolfBoot](https://github.com/wolfSSL/wolfboot) (override with `WOLFSSL_ROOT`, `WOLFIP_ROOT`, `WOLFBOOT_ROOT`). wolfSSL must include the STM32C5 hardware GCM and SHA-2 support (wolfSSL PR 12144). wolfIP must include the per-board default MAC derived from the unique device ID (wolfIP PR 202); without it every board gets the same MAC, so only one can be on a network at a time.
+- Sibling checkouts of [wolfSSL](https://github.com/wolfSSL/wolfssl), [wolfIP](https://github.com/wolfSSL/wolfip) and [wolfBoot](https://github.com/wolfSSL/wolfboot) (override with `WOLFSSL_ROOT`, `WOLFIP_ROOT`, `WOLFBOOT_ROOT`). wolfSSL must include the STM32C5 hardware GCM and SHA-2 support (wolfSSL PR 12144). wolfIP must include the per-board default MAC derived from the unique device ID (wolfIP PR 202); without it every board gets the same MAC, so only one can be on a network at a time. `DUALBANK=1` needs the wolfBoot STM32C5 flash erase fix (wolfBoot PR 1024).
 - STM32C5 CMSIS device headers (`CUBEC5_INC`) and CMSIS Core headers (`CMSIS_CORE`); see the defaults at the top of the `Makefile`
 - A host wolfSSL install with TLS 1.3 and ML-KEM for the OTA server (`WOLFSSL_PREFIX`, default `/usr/local`)
 
@@ -24,6 +24,8 @@ The application runs in the wolfBoot BOOT partition. It asks the host OTA server
 | BOOT partition (running image) | `0x08010000` | 448 KB |
 | UPDATE partition | `0x08080000` | 448 KB |
 | SWAP sector | `0x080F0000` | 8 KB |
+
+With `DUALBANK=1` UPDATE moves to `0x08090000`, `0x08080000` holds a copy of wolfBoot, and there is no SWAP sector. wolfBoot installs an update by swapping the two flash banks (`SWAP_BANK` option byte) instead of copying, erases an image that fails verification, and does not roll back an unconfirmed update.
 
 The application links at `0x08012000`, behind the 8 KB wolfBoot image header.
 
@@ -38,6 +40,7 @@ OTA_SERVER_IP=<host address> ./demo/prepare.sh
 Options:
 
 - `HYBRID=1` signs with ML-DSA-44 + ECDSA P-256
+- `DUALBANK=1` builds the dual-bank version, with its images in `demo/out/dualbank`
 - `BENCH=1` runs the TLS 1.3 handshake benchmark at boot
 - `OTA_GROUP=WOLFSSL_SECP256R1MLKEM768` selects another key share for the update check
 - `STLINK_SN=<serial>` pins the probe in the generated flash commands
@@ -67,7 +70,7 @@ The server re-reads the image file on every request, so the served version can b
 
 Two scripts drive the full sequence. They read the console through [uart-monitor](https://github.com/dgarske/uart-monitor):
 
-- `demo/net_scenarios.sh <ST-LINK SN> <uart-monitor label> <served file> <log dir>`: v1 updates to v2 at boot, a tampered v3 is rejected, v3 is installed, and a downgrade to v1 is refused, all over the network.
+- `demo/net_scenarios.sh <ST-LINK SN> <uart-monitor label> <served file> <log dir>`: v1 updates to v2 at boot, a tampered v3 is rejected, v3 is installed, and a downgrade to v1 is refused, all over the network. Prefix it with `OUT=demo/out/dualbank` for the dual-bank version.
 - `demo/swd_scenarios.sh <ST-LINK SN> <uart-monitor label> <log dir>`: the same checks with images staged over SWD, plus a power cut in the middle of a swap that wolfBoot resumes on the next boot. Stop the OTA server first, or the board updates itself over the network at boot.
 
-The STM32C5 copy-based update expects the `SWAP_BANK` option byte to be 0; both scripts reset it if a dual-bank test left it set.
+The STM32C5 copy-based update expects the `SWAP_BANK` option byte to be 0; `demo/factory.sh`, which both scripts use, resets it if a dual-bank test left it set.

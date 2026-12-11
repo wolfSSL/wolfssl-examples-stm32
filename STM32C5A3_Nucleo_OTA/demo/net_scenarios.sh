@@ -2,10 +2,12 @@
 # Network OTA scenarios: v1 -> v2 (auto at boot), tampered v3 rejected,
 # v3 accepted, downgrade to v1 refused. Switches the image the OTA server
 # serves by re-pointing a symlink (the server re-reads it on every request).
+# Set OUT=<dir> to use the dual-bank images (demo/out/dualbank).
 # Usage: net_scenarios.sh <ST-LINK SN> <uart-monitor label> <serve symlink> <log dir>
 set -u
 SN=$1; LABEL=$2; SERVE=$3; LOGDIR=$4
-OUT=$(cd "$(dirname "$0")" && pwd)/out
+DEMO=$(cd "$(dirname "$0")" && pwd)
+OUT=$(cd "${OUT:-$DEMO/out}" && pwd)
 PROG=${PROG:-STM32_Programmer_CLI}
 LOG=/tmp/uart-monitor/latest/$LABEL.log
 PTY=/tmp/uart-monitor/pty/$LABEL
@@ -24,11 +26,8 @@ serve() { ln -sf "$1" "$SERVE"; }
 
 echo "1. factory flash v1; boot, OTA to v2 at boot"
 serve "$OUT/app_v2_signed.bin"
-"$PROG" -c port=swd sn=$SN mode=UR -ob displ 2>/dev/null | grep -q 'SWAP_BANK *: 0x1' && \
-    "$PROG" -c port=swd sn=$SN mode=UR -ob SWAP_BANK=0 > /dev/null 2>&1
 OFF=$(stat -c %s "$LOG")
-"$PROG" -c port=swd sn=$SN mode=UR -e all -d "$OUT/wolfboot.bin" 0x08000000 \
-    -d "$OUT/app_v1_signed.bin" 0x08010000 -v -rst > /dev/null 2>&1
+"$DEMO/factory.sh" $SN "$OUT" > /dev/null 2>&1
 capture net1_v1_boot_ota_to_v2 "firmware version 2" 1 240
 
 echo "2. serve tampered v3, check (wolfBoot must reject)"
