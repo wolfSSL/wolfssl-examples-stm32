@@ -69,6 +69,20 @@ typedef struct {
     uint8_t  theme;
 } result_t;
 
+/* ----- What is kept of a run ---------------------------------------------- */
+
+#define KEPT_BARS           128     /* bars on the chart of the results board
+                                     * at most */
+
+/* What the displays keep of a run for the next run of the same build: how
+ * many results there were and the chart of the results board. With "make
+ * multi" the builds take turns, and each finds its own again. */
+typedef struct {
+    uint16_t results;               /* 0 if there has not been a run */
+    uint8_t  bar_h[KEPT_BARS];      /* height of each bar, 0 for none */
+    uint8_t  bar_theme[KEPT_BARS];
+} disp_kept_t;
+
 /* ----- Font --------------------------------------------------------------- */
 
 #define FONT_W              5
@@ -140,16 +154,17 @@ void disp_format_value(float v, char *out);
 /* ----- Results board ------------------------------------------------------ */
 
 #ifdef WOLFDEMO_DISPLAY2
-/* display.c drives the results board alongside the speedometer. total is the
- * number of results in a run, 0 if it is not known yet. Every t is 0..1 and
+/* display.c drives the results board alongside the speedometer. last is what
+ * was kept of the last run of this build, which the board shows the new run
+ * against and adds its chart to when the run is over. Every t is 0..1 and
  * each animation ends with a call at t = 1. */
 void display2_init(void);
 void display2_info(const char *line1, const char *line2);
-void display2_run_start(unsigned long run, unsigned total);
+void display2_run_start(unsigned long run, const disp_kept_t *last);
 void display2_boot(float t);
 void display2_result(const result_t *r, unsigned index);
 void display2_animate(float t);
-void display2_idle_start(void);
+void display2_idle_start(disp_kept_t *last);
 void display2_idle(float t);
 #endif
 

@@ -7,13 +7,17 @@
 #
 # Usage:
 #   make                        # wolfCrypt benchmark, STM32 HW crypto + asm
-#   make CONFIG=c    bench      # wolfCrypt benchmark, pure software
+#   make CONFIG=c    bench      # wolfCrypt benchmark, standard C
+#   make CONFIG=asm  bench      # wolfCrypt benchmark, software with asm
 #   make CONFIG=hw   test       # wolfCrypt test, STM32 HW crypto + asm
-#   make CONFIG=c    test       # wolfCrypt test, pure software
+#   make CONFIG=c    test       # wolfCrypt test, standard C
 #   make DISPLAY=1              # benchmark with an IPS Display 3 Click
 #   make DISPLAY=1 DISPLAY2=1   # and an IPS Display 2 Click next to it
+#   make multi                  # the benchmark of all three CONFIGs in one
+#                               # image, which runs them in turn
 #   make size-report            # aggregate size across all built configs
 #   make flash                  # OpenOCD flash (same TARGET / CONFIG vars)
+#   make flash-multi            # OpenOCD flash of the "make multi" image
 #
 # Make/env variables:
 #   WOLFSSL_ROOT      = ../../../../wolfssl         (wolfSSL source tree)
@@ -49,11 +53,14 @@ CONFIG   ?= hw
 ifeq ($(filter $(TARGET),test bench),)
   $(error TARGET must be one of: test | bench)
 endif
-ifeq ($(filter $(CONFIG),c hw),)
-  $(error CONFIG must be one of: c | hw)
+ifeq ($(filter $(CONFIG),c asm hw),)
+  $(error CONFIG must be one of: c | asm | hw)
 endif
 
-# ARMASM=1 adds wolfSSL's Thumb-2 assembly to CONFIG=hw for the algorithms the
+# CONFIG=asm is software only, with wolfSSL's Thumb-2 and Cortex-M assembly
+# for every algorithm that has it.
+#
+# ARMASM=1 adds the Thumb-2 assembly to CONFIG=hw for the algorithms the
 # STM32 has no hardware for. It needs wolfSSL master: v5.9.4-stable runs the
 # assembly on the STM32 AES key for ECB and CTR and fails the AES test (fixed
 # in wolfSSL PR #11747). Use ARMASM=0 with v5.9.4-stable.
@@ -62,6 +69,7 @@ ifeq ($(filter $(ARMASM),0 1),)
   $(error ARMASM must be one of: 0 | 1)
 endif
 HW_ARMASM := $(and $(filter hw,$(CONFIG)),$(filter 1,$(ARMASM)))
+USE_ARMASM := $(or $(filter asm,$(CONFIG)),$(HW_ARMASM))
 
 # DISPLAY=1 shows the benchmark results on a MIKROE IPS Display 3 Click in
 # mikroBUS socket DISPLAY_SOCKET (src/display.c, src/lcd.c). The click cannot
@@ -89,7 +97,32 @@ endif
 BENCH_DISPLAY  := $(and $(filter bench,$(TARGET)),$(filter 1,$(DISPLAY)))
 BENCH_DISPLAY2 := $(and $(BENCH_DISPLAY),$(filter 1,$(DISPLAY2)))
 
-BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
+# "make multi" builds the benchmark for each of MULTI_CONFIGS and puts them
+# in one image, MULTI_SIZE bytes apart in the flash. Each build runs the
+# benchmark once and resets the MCU into the next (src/builds.c), so the
+# three can be compared on one board. The 2 MB of flash is 256 pages of 8 KB:
+# each build has 85 of them. The hw build of the three runs only what the
+# hardware is faster at than the assembly (WOLFDEMO_HW_ONLY, src/main_bench.c):
+# the rest of its results would be those of the asm build again.
+#
+# BUILD is the place of a build in the image. "make multi" sets it for each
+# build in turn, it is not for the command line.
+MULTI_CONFIGS := c asm hw
+MULTI_SIZE    := 0xAA000
+MULTI_DIR     := $(TOP)/build/bench-multi
+BUILD         ?=
+
+ifneq ($(filter multi flash-multi,$(MAKECMDGOALS)),)
+  ifneq ($(ARMASM),1)
+    $(error make multi needs ARMASM=1)
+  endif
+endif
+
+ifeq ($(BUILD),)
+  BUILD_DIR := $(TOP)/build/$(TARGET)-$(CONFIG)
+else
+  BUILD_DIR := $(MULTI_DIR)/$(CONFIG)
+endif
 
 # ----- MCU / arch flags ----------------------------------------------------
 MCU_FLAGS := -mcpu=cortex-m33 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
@@ -100,7 +133,7 @@ VARIANT_DEFS := -DBUILD_CONFIG_NAME=\"$(CONFIG)\"
 ifeq ($(CONFIG),hw)
   VARIANT_DEFS += -DWOLFDEMO_CONFIG_HW
 endif
-ifneq ($(HW_ARMASM),)
+ifneq ($(USE_ARMASM),)
   VARIANT_DEFS += -DWOLFDEMO_ARMASM
 endif
 ifeq ($(TARGET),bench)
@@ -111,6 +144,14 @@ ifneq ($(BENCH_DISPLAY),)
 endif
 ifneq ($(BENCH_DISPLAY2),)
   VARIANT_DEFS += -DWOLFDEMO_DISPLAY2
+endif
+ifneq ($(BUILD),)
+  VARIANT_DEFS += -DWOLFDEMO_BUILD=$(BUILD) \
+                  -DWOLFDEMO_BUILDS=$(words $(MULTI_CONFIGS)) \
+                  -DWOLFDEMO_BUILD_SIZE=$(MULTI_SIZE)
+  ifeq ($(CONFIG),hw)
+    VARIANT_DEFS += -DWOLFDEMO_HW_ONLY
+  endif
 endif
 
 # ----- Include paths -------------------------------------------------------
@@ -148,7 +189,7 @@ ASFLAGS  := $(MCU_FLAGS) -c -g3
 # bench goals re-run make with TARGET set, which does the check.
 BUILD_FLAGS := $(strip $(CFLAGS) $(ASFLAGS))
 FLAGS_FILE  := $(BUILD_DIR)/flags.txt
-ifeq ($(filter clean distclean size-report test bench,$(MAKECMDGOALS)),)
+ifeq ($(filter clean distclean size-report test bench multi flash-multi,$(MAKECMDGOALS)),)
   ifneq ($(shell cat $(FLAGS_FILE) 2>/dev/null),$(BUILD_FLAGS))
     $(shell rm -rf $(BUILD_DIR)/obj $(BUILD_DIR)/app.elf $(BUILD_DIR)/app.bin \
       $(BUILD_DIR)/app.hex $(BUILD_DIR)/app.map; mkdir -p $(BUILD_DIR)/obj; \
@@ -165,6 +206,13 @@ LDFLAGS  := $(MCU_FLAGS) \
             -Wl,--gc-sections \
             -Wl,-Map=$(BUILD_DIR)/app.map \
             -Wl,--print-memory-usage
+
+# A build of "make multi" is linked for its own part of the flash
+ifneq ($(BUILD),)
+LDFLAGS  += -Wl,--defsym=FLASH_ORIGIN=$(shell printf '0x%08X' \
+                $$((0x08000000 + $(BUILD) * $(MULTI_SIZE)))) \
+            -Wl,--defsym=FLASH_LENGTH=$(MULTI_SIZE)
+endif
 
 LDLIBS   := -lc -lm
 
@@ -185,6 +233,9 @@ SRC_C += \
 endif
 ifneq ($(BENCH_DISPLAY2),)
 SRC_C += src/display2.c
+endif
+ifneq ($(BUILD),)
+SRC_C += src/builds.c
 endif
 
 SRC_ASM := src/startup_stm32u585xx.s
@@ -249,10 +300,14 @@ WC_EXCLUDE := \
 WC_SRC := $(filter-out $(WC_EXCLUDE),$(WC_ALL)) \
           $(WC_SRC_DIR)/port/st/stm32.c
 
-# Thumb-2 assembly for CONFIG=hw ARMASM=1 (WOLFSSL_ARMASM in user_settings.h).
-# AES and SHA-256 run on the STM32 hardware, so there is no SHA-256 assembly
-# here; thumb2-aes-asm_c.c is built for its GHASH.
-ifneq ($(HW_ARMASM),)
+# Thumb-2 assembly for CONFIG=asm and for CONFIG=hw ARMASM=1 (WOLFSSL_ARMASM
+# in user_settings.h). With CONFIG=hw AES and SHA-256 run on the STM32
+# hardware, so there is no SHA-256 assembly there and thumb2-aes-asm_c.c is
+# built for its GHASH.
+ifeq ($(CONFIG),asm)
+WC_SRC += $(WC_SRC_DIR)/port/arm/thumb2-sha256-asm_c.c
+endif
+ifneq ($(USE_ARMASM),)
 WC_SRC += \
   $(WC_SRC_DIR)/port/arm/thumb2-aes-asm_c.c \
   $(WC_SRC_DIR)/port/arm/thumb2-sha512-asm_c.c \
@@ -282,7 +337,8 @@ OBJS    := $(C_OBJ) $(ASM_OBJ)
 DEPS    := $(OBJS:.o=.d)
 
 # ----- Default target -------------------------------------------------------
-.PHONY: all test bench build check-deps flash size clean distclean size-report
+.PHONY: all test bench multi build check-deps flash flash-multi size clean \
+        distclean size-report
 
 all: build
 
@@ -293,6 +349,20 @@ bench:
 	$(MAKE) build TARGET=bench
 
 build: check-deps $(BUILD_DIR)/app.bin $(BUILD_DIR)/app.hex size
+
+# Each build in its place, then their hex files as one: all the records but
+# the start address and end of file records of each, and one end of file
+multi: check-deps
+	@n=0; for c in $(MULTI_CONFIGS); do \
+	  $(MAKE) build TARGET=bench CONFIG=$$c BUILD=$$n || exit 1; \
+	  n=$$((n + 1)); \
+	done
+	@echo "  HEX  $(MULTI_DIR)/app.hex"
+	@{ for c in $(MULTI_CONFIGS); do \
+	    grep -v -e '^:00000001FF' -e '^:0400000[35]' \
+	      $(MULTI_DIR)/$$c/app.hex; \
+	  done; \
+	  printf ':00000001FF\r\n'; } > $(MULTI_DIR)/app.hex
 
 check-deps:
 	@test -f $(WOLFSSL_ROOT)/wolfssl/wolfcrypt/settings.h || \
@@ -345,9 +415,15 @@ flash: check-deps $(BUILD_DIR)/app.elf
 	    -f target/stm32u5x.cfg \
 	    -c "program $(BUILD_DIR)/app.elf verify reset exit"
 
+flash-multi: multi
+	openocd -f interface/$(OPENOCD_INTERFACE).cfg \
+	    $(if $(filter jlink,$(OPENOCD_INTERFACE)),-c "transport select swd") \
+	    -f target/stm32u5x.cfg \
+	    -c "program $(MULTI_DIR)/app.hex verify reset exit"
+
 size-report:
 	@echo "== wolfDemo wolfCrypt-bench size report =="
-	@for d in build/*; do \
+	@for d in build/* build/bench-multi/*; do \
 	  if [ -f $$d/app.elf ]; then \
 	    echo "--- $$d ---"; \
 	    $(SIZE) $$d/app.elf; \

@@ -26,6 +26,11 @@ in the style of the board's own displays: the speedometer for the result
 that has just been measured, a chart of the whole run, a table of every
 result and the stack use.
 
+The "make multi" firmware has three builds of the benchmark, which take
+turns: standard C, with assembly, and with the STM32 hardware and assembly.
+For that, the tiles under the speedometer show the result of each build for
+the algorithm that has just been measured, side by side.
+
 It draws with pygame, in a window on a desktop or straight to the Linux
 framebuffer from the console of a Raspberry Pi. It is written for an original
 Pi Zero: everything that is drawn is made once at the start, and only the
@@ -63,7 +68,7 @@ SYM, PK, PQ = 0, 1, 2
 THEMES = (
     ((0, 70, 255), (0, 215, 255), (190, 255, 235), (0, 215, 255)),
     ((255, 0, 110), (255, 130, 0), (255, 235, 90), (255, 160, 30)),
-    ((130, 60, 255), (40, 230, 140), (215, 255, 170), (70, 240, 150)),
+    ((0, 105, 45), (40, 215, 105), (205, 255, 170), (70, 240, 150)),
 )
 THEME_NAMES = ("SYMMETRIC / HASH", "PUBLIC KEY", "POST-QUANTUM")
 THEME_SCALES = ("0.1 to 100 MiB/s, log scale", "1 to 3162 ops/s, log scale",
@@ -99,6 +104,9 @@ TILES_Y = 772           # with a second row, for the baseline
 TILES_Y_ONE = 824       # with one row
 TILE_W, TILE_H = 308, 136
 TILE_GAP = 24
+TILES_W = 2 * TILE_W + TILE_GAP
+BUILD_TILE_H = 204      # the tiles of the builds, one row of them
+BUILD_TILE_GAP = 20
 
 RIGHT_X = 728
 RIGHT_W = V_W - MARGIN - RIGHT_X
@@ -179,6 +187,25 @@ class Result(object):
     def rate(self):
         """The result in MiB/s or ops/s, to compare runs with"""
         return self.value / 1024.0 if self.unit == "K" else self.value
+
+
+def compare_key(r):
+    """What a result is of, the same for every build. The benchmark names
+    some results after the code that was used: "GMAC Table 4-bit" in C is
+    "GMAC arm asm" with assembly."""
+    key = r.key
+    if key.startswith("GMAC"):
+        key = "GMAC"
+    return key
+
+
+def format_ratio(v):
+    """How many times faster: x 4.76, x 12.4 or x 153"""
+    if v >= 99.95:
+        return "x %d" % int(v + 0.5)
+    if v >= 9.995:
+        return "x %.1f" % v
+    return "x %.2f" % v
 
 
 def tidy(s):
@@ -318,16 +345,31 @@ DEMO_NAMES = (
 )
 
 
+# The builds of the "make multi" firmware: the name, what the banner says,
+# how fast the made up results are and which of them it has. The hardware
+# build runs only what the hardware is faster at.
+DEMO_BUILDS = (("C", "standard C", 0.3, ""), ("ASM", "ASM optimised", 0.7, ""),
+               ("HW", "hardware accelerated", 1.0,
+                r"AES-\d+-(CBC|GCM)|SHA-256|HMAC-SHA256"))
+
+
 def demo_lines(stop):
     """Made up output, to try the dashboard without a board"""
     run = 0
     while not stop.is_set():
+        build = run % len(DEMO_BUILDS)
         run += 1
-        yield "\x1b[2J\x1b[HwolfSSL STM32U585 @ 160 MHz, demo data"
+        yield "\x1b[2J\x1b[HwolfSSL STM32U585 @ 160 MHz, demo data, %s" % \
+            DEMO_BUILDS[build][1]
         yield "wolfSSL 5.9.4 (CONFIG=demo), benchmark run %d" % run
+        yield "Build %d of %d: %s" % (build + 1, len(DEMO_BUILDS),
+                                      ", ".join(b[0] for b in DEMO_BUILDS))
         time.sleep(BOOT_S)
         for i, (name, value) in enumerate(DEMO_NAMES):
+            if not re.match(DEMO_BUILDS[build][3], name):
+                continue
             time.sleep(1.0)
+            value *= DEMO_BUILDS[build][2]
             value *= 1.0 + 0.01 * ((run * 7 + i * 3) % 5)
             stack = 384 + 64 * ((i * 5) % 11) + (2000 if value > 100 else 0)
             if value > 100 or "RSA" in name or "ML-" in name or \
@@ -1095,9 +1137,20 @@ class Dashboard(object):
         self.info = ["wolfDemo", WAITING]
         self.status = ""
         self.run = 0
+        # The "make multi" firmware has several builds that take turns: their
+        # names and which one this run is of. None for one build on its own.
+        self.builds = []
+        self.build = None
+        self.build_said = False     # the board has said so for this run
+        self.kept_runs = {}     # the last whole run of each build
+        self.kept_totals = {}   # and how many results it had
+        self.latest = {}        # the newest of each result, for each build
+        self.orphans = []       # the run before, when its build is not known
         self.total = 0          # results in a run, 0 until one has been seen
         self.results = []       # this run
-        self.ghosts = []        # the run before
+        self.ghosts = []        # the run before of the same build
+        self.before = {}        # the run before, of whichever build
+        self.before_build = None    # and which build that was
         self.shown = None       # the result on the gauge
         self.previous = None    # the one it is changing from
         self.peak = None        # the result that used the most stack
@@ -1237,6 +1290,9 @@ class Dashboard(object):
                         level)
             screen.text("wolfCrypt benchmark", 46, CYAN, GAUGE_CX,
                         GAUGE_CY + 30, "c", level)
+            if self.build is not None:
+                screen.text(self.builds[self.build], 64, WHITE, GAUGE_CX,
+                            GAUGE_CY + 104, "c", level)
             screen.text("run %d" % self.run, 44, GREY, GAUGE_CX,
                         GAUGE_CY + 184, "c", level)
         elif self.scene == "idle":
@@ -1317,7 +1373,60 @@ class Dashboard(object):
         screen.text(detail, 30, GREY, x, y + 116, clip_w=w)
         screen.mark(screen.rect(x, y, w, TILE_H))
 
+    def clear_tiles(self):
+        """All the room there is for tiles, for when they change places"""
+        screen = self.screen
+        screen.fill(BLACK, MARGIN, TILES_Y, TILES_W, V_H - TILES_Y)
+        screen.mark(screen.rect(MARGIN, TILES_Y, TILES_W, V_H - TILES_Y))
+
+    def draw_build_tiles(self):
+        """A tile for each build of the firmware: its result for what is on
+        the gauge, from this run for the build that is running and from
+        their last runs for the others. From the second build on, how many
+        times faster it is than the first."""
+        screen = self.screen
+        n = len(self.builds)
+        w = (TILES_W - (n - 1) * BUILD_TILE_GAP) / float(n)
+        y = TILES_Y
+        shown = self.shown
+        key = compare_key(shown) if shown else None
+        first = self.latest.get(0, {}).get(key)
+        accent = THEMES[shown.theme][3] if shown else CYAN
+        screen.fill(BLACK, MARGIN, y, TILES_W, BUILD_TILE_H)
+        for i, name in enumerate(self.builds):
+            x = MARGIN + i * (w + BUILD_TILE_GAP)
+            running = i == self.build
+            r = shown if running else self.latest.get(i, {}).get(key)
+            if running:
+                screen.fill(accent, x, y, w, 4)
+            else:
+                screen.fill(RULE, x, y, w, 2)
+            screen.text(name, 32, WHITE if running else GREY, x, y + 30,
+                        clip_w=w)
+            if r is None:
+                screen.text("-", 68, STALE, x, y + 80)
+                continue
+            screen.text(format_value(r.value), 68,
+                        WHITE if running else mix(BLACK, TEXT, 0.72),
+                        x, y + 80, clip_w=w)
+            screen.text(UNIT_NAMES[r.unit], 28, GREY, x, y + 126)
+            if i == 0:
+                continue
+            if first is not None and first.rate() > 0 and r.rate() > 0:
+                ratio = r.rate() / first.rate()
+                if ratio >= 1.05:
+                    colour = THEMES[PQ][3]
+                elif ratio < 0.95:
+                    colour = THEMES[PK][3]
+                else:
+                    colour = GREY
+                screen.text(format_ratio(ratio), 46, colour, x, y + 174)
+        screen.mark(screen.rect(MARGIN, y, TILES_W, BUILD_TILE_H))
+
     def draw_tiles(self):
+        if self.builds:
+            self.draw_build_tiles()
+            return
         r = self.shown
         if r is not None and r.stack is not None:
             self.tile(0, "STACK USED", "%d B" % r.stack,
@@ -1359,10 +1468,33 @@ class Dashboard(object):
             self.bar_cache[key] = sprite
         return sprite
 
+    def before_names(self):
+        """The run before, to draw faintly behind the chart of this one, as
+        what was measured and the result. With several builds that take
+        turns it was of the build before this one, or of the one before
+        that when it ran only a few of what this one runs: a build can be
+        of just the algorithms it is there to show."""
+        self.before_build = None
+        if self.build is None:
+            return dict((compare_key(r), r) for r in self.ghosts)
+        # How many results this build has, or until it has had a whole run
+        # the most that another has
+        total = self.total or max([len(names) for build, names in
+                                   self.latest.items()
+                                   if build != self.build] or [0])
+        for back in range(1, len(self.builds)):
+            other = (self.build - back) % len(self.builds)
+            names = self.latest.get(other, {})
+            if names and 2 * len(names) >= total:
+                self.before_build = other
+                return dict(names)
+        return {}
+
     def draw_bar(self, i, grow=1.0, hot=False, marked=False):
-        """Bar i of the chart, over the bar of the run before. grow 0..1 is
-        how much of its height it has, a hot bar has a white tip and a
-        marked one is picked out on the base line."""
+        """Bar i of the chart, over the bar of the same result in the run
+        before, which shows above it or as a notch in it. grow 0..1 is how
+        much of its height it has, a hot bar has a white tip and a marked
+        one is picked out on the base line."""
         screen = self.screen
         x0 = screen.x(self.bar_x(i))
         x1 = screen.x(self.bar_x(i + 1))
@@ -1372,8 +1504,12 @@ class Dashboard(object):
         rect = self.pygame.Rect(x0, top, x1 - x0, h + screen.px(6))
         screen.surface.fill(BLACK, rect)
 
-        for r, ghost in ((self.ghosts[i] if i < len(self.ghosts) else None,
-                          True),
+        # What is, or will be, measured here says which result of the run
+        # before goes behind it
+        r, _ = self.result(i)
+        behind = self.before.get(compare_key(r)) if r is not None else None
+        was = 0
+        for r, ghost in ((behind, True),
                          (self.results[i] if i < len(self.results) else None,
                           False)):
             if r is None:
@@ -1382,6 +1518,12 @@ class Dashboard(object):
                                          (1.0 if ghost else grow)))
             screen.surface.blit(self.bar_sprite(r.theme, w, ghost),
                                 (x0, top + h - bar), (0, h - bar, w, bar))
+            if ghost:
+                was = bar
+            elif bar - was >= screen.px(8) and was > 0:
+                # The bar hides the one behind it: a notch where its top is
+                screen.surface.fill(BLACK, (x0, top + h - was, w,
+                                            screen.px(3)))
             if hot and not ghost:
                 screen.surface.fill(WHITE, (x0, top + h - bar, w,
                                             screen.px(4)))
@@ -1431,6 +1573,13 @@ class Dashboard(object):
             screen.text(THEME_NAMES[theme], 26, accent, x + 24,
                         CHART_KEY_Y + 20)
             x += 24 + screen.text_width(THEME_NAMES[theme], 26) + 44
+        if self.before_build is not None:
+            # Whose run the faint bars and the notches are
+            label = "FAINT BARS: " + self.builds[self.before_build]
+            x = V_W - MARGIN - screen.text_width(label, 26)
+            screen.fill(mix(BLACK, GREY, 0.45), x - 24, CHART_KEY_Y + 13,
+                        14, 14)
+            screen.text(label, 26, GREY, x, CHART_KEY_Y + 20)
         screen.mark(screen.rect(RIGHT_X, CHART_KEY_Y, RIGHT_W, 34))
 
     def draw_chart(self):
@@ -1447,7 +1596,9 @@ class Dashboard(object):
         x = RIGHT_X + col * (self.col_w + TABLE_GAP)
         y = TABLE_Y + row * self.row_h
         h = self.row_h - 3
-        size = min(30, int(self.row_h * 1.12))
+        # No larger than the longest names have room for, when a run is of
+        # just a few results
+        size = min(23, int(self.row_h * 1.12))
         screen.fill(BLACK, x, y, self.col_w, self.row_h)
         r, ghost = self.result(i)
         if r is not None:
@@ -1513,6 +1664,13 @@ class Dashboard(object):
             self.run = int(m.group(3))
             self.draw_header()
             return
+        m = re.match(r"Build (\d+) of (\d+): (.+)$", line)
+        if m:
+            names = [name.strip() for name in m.group(3).split(",")]
+            index = int(m.group(1)) - 1
+            if len(names) == int(m.group(2)) and 0 <= index < len(names):
+                self.set_builds(names, index)
+            return
         if line.startswith("Benchmark complete"):
             self.end_run(now)
             return
@@ -1522,17 +1680,28 @@ class Dashboard(object):
 
     def start_run(self, line, now):
         """The banner at the start of a run: "wolfSSL STM32U585 @ 160 MHz,
-        hardware accelerated + asm\""""
+        hardware accelerated\""""
         if line.startswith("wolfSSL "):
             line = line[8:]
         self.info[0] = line or self.info[0]
         if self.whole:
-            # What there was of the last run, in front of the one before it.
-            # A run that was joined part way through is not in the order
-            # of this one, so is not kept.
-            self.ghosts = self.results + self.ghosts[len(self.results):]
+            # What there was of the last run, in front of the one before it
+            # of the same build. A run that was joined part way through is
+            # not in the order of this one, so is not kept.
+            self.kept_runs[self.build] = \
+                self.results + self.ghosts[len(self.results):]
         self.whole = True
+        # A run that was joined part way through has no build until this one
+        # says which it is, see set_builds()
+        self.orphans = self.results if self.build is None else []
         self.results = []
+        # The builds take turns. The board says which one this is in a
+        # moment, see set_builds().
+        build = self.build
+        if self.builds:
+            build = 0 if build is None else (build + 1) % len(self.builds)
+        self.build_said = False
+        self.use_build(build)
         self.ratios = []
         self.peak = None
         self.shown = None
@@ -1548,10 +1717,44 @@ class Dashboard(object):
         self.draw_chart()
         self.draw_table()
 
+    def use_build(self, build):
+        """Which build this run is of. The table and the size of the chart
+        start as the last run of the same build."""
+        self.build = build
+        self.ghosts = self.kept_runs.get(build, [])
+        self.total = self.kept_totals.get(build, 0)
+        self.before = self.before_names()
+
+    def set_builds(self, names, index):
+        """The board has said which builds it has and which one this run is
+        of, just after the banner. No builds and None are for a board that
+        has one build."""
+        self.build_said = True
+        if names == self.builds and index == self.build:
+            return
+        if names != self.builds:
+            # Not the firmware it was
+            self.builds = names
+            self.kept_runs = {}
+            self.kept_totals = {}
+            self.latest = {}
+            if names:
+                # The run before this one was of the build before this one
+                other = (index - 1) % len(names)
+                for r in self.orphans:
+                    self.latest.setdefault(other, {})[compare_key(r)] = r
+            self.clear_tiles()
+        self.use_build(index)
+        self.layout()
+        self.draw_tiles()
+        self.draw_chart()
+        self.draw_table()
+
     def end_run(self, now):
         if self.whole and self.results:
             # Only a run seen from its start says how many results there are
             self.total = len(self.results)
+            self.kept_totals[self.build] = self.total
         self.complete = True
         if self.results:
             self.draw_bar(len(self.results) - 1)
@@ -1560,6 +1763,10 @@ class Dashboard(object):
         self.start_scene("idle", now)
 
     def add_result(self, r, now):
+        if self.builds and self.whole and not self.build_said:
+            # A run from its start that did not say which build it is: the
+            # firmware is no longer the one with several
+            self.set_builds([], None)
         index = len(self.results)
         if self.info[1] == WAITING:
             self.info[1] = "joined part way through a run"
@@ -1578,6 +1785,8 @@ class Dashboard(object):
         if r.stack is not None and (self.peak is None or
                                     r.stack > self.peak.stack):
             self.peak = r
+        if self.build is not None:
+            self.latest.setdefault(self.build, {})[compare_key(r)] = r
         base = self.baseline.get("results", {}).get(r.key)
         if base and r.rate() > 0:
             self.ratios.append(r.rate() / base)

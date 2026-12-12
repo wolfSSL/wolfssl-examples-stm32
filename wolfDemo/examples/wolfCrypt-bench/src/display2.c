@@ -70,7 +70,7 @@
 #define CH_Y0               42
 #define CH_H                54
 #define CH_BASE_H           2
-#define CH_MAX              128     /* bars at most */
+#define CH_MAX              KEPT_BARS   /* bars at most */
 #define CH_DEFAULT          114     /* bars before the length of a run is
                                      * known, two pixels each */
 #define CH_BAR_MIN          2       /* height of the smallest bar */
@@ -573,19 +573,18 @@ void display2_info(const char *line1, const char *line2)
     strncpy(info[1], line2, INFO_MAX);
 }
 
-void display2_run_start(unsigned long run, unsigned total)
+void display2_run_start(unsigned long run, const disp_kept_t *last)
 {
+    unsigned total = last->results;
     unsigned i;
 
     if (!ready) {
         return;
     }
 
-    /* The bars of the run that has finished stay on the chart, dimmed */
-    if (result_count > 0) {
-        memcpy(ghost_h, cur_h, sizeof(ghost_h));
-        memcpy(ghost_theme, cur_theme, sizeof(ghost_theme));
-    }
+    /* The bars of the last run of this build stay on the chart, dimmed */
+    memcpy(ghost_h, last->bar_h, sizeof(ghost_h));
+    memcpy(ghost_theme, last->bar_theme, sizeof(ghost_theme));
     memset(cur_h, 0, sizeof(cur_h));
     memset(rows, 0, sizeof(rows));
 
@@ -736,11 +735,16 @@ void display2_animate(float t)
     }
 }
 
-/* The pause between runs: the summary of the run in place of the list */
-void display2_idle_start(void)
+/* The pause between runs: the summary of the run in place of the list. The
+ * chart is kept for the next run of this build. */
+void display2_idle_start(disp_kept_t *last)
 {
     if (!ready) {
         return;
+    }
+    if (result_count > 0) {
+        memcpy(last->bar_h, cur_h, sizeof(cur_h));
+        memcpy(last->bar_theme, cur_theme, sizeof(cur_theme));
     }
     if (active_col >= 0) {
         draw_col((unsigned)active_col, cur_h[active_col], 0, 0, 0);

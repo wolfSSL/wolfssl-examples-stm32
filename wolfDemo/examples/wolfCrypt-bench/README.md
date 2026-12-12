@@ -20,6 +20,10 @@ With `DISPLAY=1` the results are also shown on a round
 `DISPLAY2=1` as well, a square [IPS Display 2 Click](#results-board) next to
 it keeps a board of the run.
 
+`make multi` puts [three builds of the benchmark](#three-builds-in-one-image)
+on the board, which take turns: standard C, with assembly, and with the STM32
+hardware and assembly.
+
 ## Board
 
 | Item | Value |
@@ -70,9 +74,17 @@ make flash OPENOCD_INTERFACE=jlink
 make test
 make flash TARGET=test
 
-# Pure software benchmark, for comparison
+# Standard C benchmark, for comparison
 make CONFIG=c bench
 make flash CONFIG=c
+
+# Software with wolfSSL's assembly, no STM32 crypto hardware
+make CONFIG=asm bench
+make flash CONFIG=asm
+
+# All three in one image, which runs them in turn
+make multi
+make flash-multi
 
 # Benchmark with an IPS Display 3 Click in mikroBUS socket 1
 make DISPLAY=1
@@ -98,14 +110,19 @@ make WOLFSSL_ROOT=$HOME/src/wolfssl \
 | CONFIG | AES | HASH | ECDSA | RSA / DH / ECC math | Other algorithms | Description |
 |--------|-----|------|-------|---------------------|------------------|-------------|
 | `hw` (default) | STM32 AES | STM32 HASH | STM32 PKA | SP Cortex-M assembly | Thumb-2 assembly | Hardware crypto + assembly |
-| `c` | Software | Software | Software | SP C (sp_c32.c) | C | Pure C, no acceleration |
+| `asm` | Thumb-2 assembly | Thumb-2 assembly | SP Cortex-M assembly | SP Cortex-M assembly | Thumb-2 assembly | Software with assembly |
+| `c` | C | C | SP C | SP C (sp_c32.c) | C | Standard C, no acceleration |
 
-Both variants seed the DRBG from the STM32 TRNG.
+Every variant seeds the DRBG from the STM32 TRNG.
 
 With `CONFIG=hw` the STM32 hardware handles AES and SHA-256, and wolfSSL's
 Thumb-2 assembly (`WOLFSSL_ARMASM`) handles SHA-384/512, SHA-3/SHAKE, GHASH,
 ChaCha20, Poly1305, Curve25519/Ed25519 and ML-KEM. `ARMASM=0` leaves the
 assembly out, so those algorithms use C.
+
+`CONFIG=asm` uses none of the STM32 crypto hardware apart from the TRNG. It
+has the same assembly, and the Thumb-2 assembly for AES and SHA-256 as well.
+Like the default build it needs wolfSSL `master`.
 
 | TARGET | Description |
 |--------|-------------|
@@ -115,7 +132,7 @@ assembly out, so those algorithms use C.
 ## Algorithms Enabled
 
 - **Symmetric**: AES-128/256 (CBC, GCM, CCM, CTR, ECB, CMAC, GMAC),
-  ChaCha20-Poly1305. AES-192 is only available with `CONFIG=c` because the
+  ChaCha20-Poly1305. AES-192 is not available with `CONFIG=hw` because the
   TinyAES engine does not support 192-bit keys.
 - **Hash**: SHA-256, SHA-384, SHA-512, SHA-3, SHAKE128/256, HMAC, HKDF
 - **RSA**: 2048-bit (SP math)
@@ -158,8 +175,8 @@ instead, which cross-fades the LED bars.
 ### Flashing over UART
 
 The STM32 ROM bootloader can be used instead of a debug probe. Set the BOOT0
-switch to "PROG", press RESET and flash `build/bench-hw/app.hex` with
-STM32CubeProgrammer or `stm32flash`:
+switch to "PROG", press RESET and flash `build/bench-hw/app.hex` (or
+`build/bench-multi/app.hex`) with STM32CubeProgrammer or `stm32flash`:
 
 ```bash
 stm32flash /dev/ttyUSB0 -b115200 -w build/bench-hw/app.hex
@@ -168,6 +185,61 @@ stm32flash /dev/ttyUSB0 -b115200 -w build/bench-hw/app.hex
 On macOS the port is `/dev/cu.usbserial-*` instead of `/dev/ttyUSB0`.
 
 Then set the switch back to "RUN" and press RESET.
+
+## Three builds in one image
+
+wolfCrypt picks its implementation of each algorithm when it is compiled, so
+comparing them takes a build for each. `make multi` builds the benchmark
+three times and puts all three on the board:
+
+| Build | CONFIG | Name | Starts at |
+|-------|--------|------|-----------|
+| 1 | `c` | C | `0x08000000` |
+| 2 | `asm` | ASM | `0x080AA000` |
+| 3 | `hw` | HW | `0x08154000` |
+
+```bash
+make multi DISPLAY=1 DISPLAY2=1
+make flash-multi DISPLAY=1 DISPLAY2=1
+```
+
+The image is `build/bench-multi/app.hex`, and the three builds it is made
+from are in `build/bench-multi/c`, `asm` and `hw`. It takes the same
+`DISPLAY`, `DISPLAY2`, `OPT` and `WOLFSSL_ROOT` variables as the other
+builds, and it needs wolfSSL `master`.
+
+Each build runs the benchmark once, then resets the MCU into the next one,
+so every run starts from the same state: C, ASM, HW, and C again. After
+the banner each run says which build it is, which
+[bench_dash.py](../README.md#bench_dashpy) uses to show the three side by
+side:
+
+```
+wolfSSL STM32U585 @ 160 MHz, ASM optimised
+wolfSSL 5.9.4 (CONFIG=asm), benchmark run 2
+Build 2 of 3: C, ASM, HW
+```
+
+The C and ASM builds run the whole benchmark. The HW build is the `hw`
+variant with the assembly, but it runs only the algorithms that the AES and
+HASH peripherals are faster at than the assembly: AES-CBC, AES-GCM, GMAC,
+SHA-256 and HMAC-SHA256. The rest of its results would be those of the ASM
+build again, or are slower through the hardware than in assembly: AES-ECB,
+CTR, CCM and CMAC, which go to the peripheral a block at a time, and most of
+the ECC operations through the PKA. Its run takes about 20 seconds. The
+list is `bench_args` in [src/main_bench.c](src/main_bench.c), in the form of
+the benchmark's command line options. A `hw` build on its own, with `make`,
+still runs everything.
+
+A reset always starts the first build, which jumps straight to the build
+whose turn it is ([src/builds.c](src/builds.c)). That is kept in the last
+4 KB of SRAM, which the startup code leaves alone, along with the number of
+the run and what the displays show of each build's last run. A reset does
+not clear it, so pressing RESET starts the same build again. Switching the
+power off does, and then the board starts with the C build.
+
+Each build has 680 KB of the 2 MB of flash. At `-O3` with both displays the
+largest, the C build, uses 645 KB of it.
 
 ## Display
 
@@ -193,7 +265,8 @@ When a result is printed a ring pulses out from the centre of the display,
 the number counts from the previous result to the new one and the gauge
 sweeps to its new position. The wolf then barks, so the pulse appears to
 carry on up the LED bars. The gauge also sweeps up and back at the start of
-each run, and counts down the pause between runs.
+each run, with the name of the build under the title, and counts down the
+pause between runs.
 
 The animation takes about 0.65 seconds and, like the bark, it holds up the
 output while it runs and nothing is drawn while a benchmark is being timed.
@@ -221,10 +294,11 @@ speedometer shows the result that has just been measured and this one keeps
 the rest of the run in view. From top to bottom it has:
 
 - The MCU, its clock, the wolfSSL version and whether the build uses the
-  STM32 crypto hardware and the Thumb-2 assembly.
+  STM32 crypto hardware and the assembly.
 - A chart with a bar for every result of the run, on the same log scale and
   in the same colours as the gauge. The bars of the previous run stay behind
-  it, dimmed, so the chart is always full after the first run.
+  it, dimmed, so the chart is always full after the first run. With
+  `make multi` they are the bars of the same build's previous run.
 - The last four results. Each has the algorithm and the result, with the
   operation, the peak stack use the benchmark reported and the unit under
   them, and a bar. The list scrolls up as each result arrives.
@@ -254,33 +328,34 @@ If the picture is the wrong way up for how the click sits on the board, set
 
 ## Example Results
 
-wolfSSL `master` at 160 MHz, built with the default `OPT=-O3`:
+wolfSSL `master` at 160 MHz, built with the default `OPT=-O3`. One run of
+each build of a `make multi` image, so `hw` here is with `ARMASM=1`:
 
-| Algorithm | `hw` | `c` | Unit |
-|-----------|-----:|----:|------|
-| AES-128-CBC encrypt | 11.097 | 2.303 | MiB/s |
-| AES-128-GCM encrypt | 11.024 | 1.271 | MiB/s |
-| AES-256-GCM encrypt | 9.497 | 1.069 | MiB/s |
-| ChaCha20-Poly1305 encrypt | 4.961 | 4.313 | MiB/s |
-| SHA-256 | 17.860 | 2.041 | MiB/s |
-| SHA-512 | 1.500 | 1.405 | MiB/s |
-| SHA3-256 | 1.415 | 1.142 | MiB/s |
-| HMAC-SHA256 | 17.902 | 2.026 | MiB/s |
-| RSA 2048 public | 216.270 | 71.856 | ops/s |
-| RSA 2048 private | 5.994 | 2.093 | ops/s |
-| DH 2048 agree | 14.572 | 4.878 | ops/s |
-| ECDHE P-256 agree | 112.648 | 42.718 | ops/s |
-| ECDSA P-256 sign | 55.227 | 63.618 | ops/s |
-| ECDSA P-256 verify | 52.529 | 39.960 | ops/s |
-| ECDSA P-384 sign | 21.422 | 22.642 | ops/s |
-| ECDSA P-384 verify | 19.139 | 14.147 | ops/s |
-| Curve25519 agree | 254.220 | 97.610 | ops/s |
-| Ed25519 sign | 385.614 | 201.597 | ops/s |
-| Ed25519 verify | 220.457 | 92.429 | ops/s |
-| ML-KEM-768 key gen | 208.748 | 167.665 | ops/s |
-| ML-KEM-768 encapsulate | 203.593 | 154.303 | ops/s |
-| ML-KEM-768 decapsulate | 159.204 | 120.434 | ops/s |
-| ML-DSA-65 verify | 43.651 | 37.291 | ops/s |
+| Algorithm | `hw` | `asm` | `c` | Unit |
+|-----------|-----:|------:|----:|------|
+| AES-128-CBC encrypt | 11.097 | 3.171 | 2.332 | MiB/s |
+| AES-128-GCM encrypt | 10.975 | 1.591 | 1.272 | MiB/s |
+| AES-256-GCM encrypt | 9.448 | 1.335 | 1.069 | MiB/s |
+| ChaCha20-Poly1305 encrypt | 4.971 | 4.956 | 4.328 | MiB/s |
+| SHA-256 | 17.871 | 3.331 | 2.041 | MiB/s |
+| SHA-512 | 1.493 | 1.485 | 1.425 | MiB/s |
+| SHA3-256 | 1.527 | 1.527 | 1.141 | MiB/s |
+| HMAC-SHA256 | 17.902 | 3.301 | 2.024 | MiB/s |
+| RSA 2048 public | 216.270 | 231.076 | 71.785 | ops/s |
+| RSA 2048 private | 6.047 | 5.994 | 2.092 | ops/s |
+| DH 2048 agree | 14.559 | 14.559 | 4.870 | ops/s |
+| ECDHE P-256 agree | 112.537 | 112.648 | 42.718 | ops/s |
+| ECDSA P-256 sign | 54.528 | 119.284 | 63.555 | ops/s |
+| ECDSA P-256 verify | 51.587 | 103.792 | 40.115 | ops/s |
+| ECDSA P-384 sign | 21.339 | 28.708 | 22.642 | ops/s |
+| ECDSA P-384 verify | 19.305 | 12.545 | 14.122 | ops/s |
+| Curve25519 agree | 254.000 | 254.000 | 95.904 | ops/s |
+| Ed25519 sign | 383.234 | 384.462 | 199.601 | ops/s |
+| Ed25519 verify | 223.108 | 220.457 | 91.908 | ops/s |
+| ML-KEM-768 key gen | 220.238 | 220.238 | 168.000 | ops/s |
+| ML-KEM-768 encapsulate | 213.360 | 213.360 | 153.693 | ops/s |
+| ML-KEM-768 decapsulate | 166.667 | 166.832 | 119.880 | ops/s |
+| ML-DSA-65 verify | 46.065 | 46.110 | 37.328 | ops/s |
 
 ## Directory Layout
 
@@ -292,6 +367,7 @@ wolfCrypt-bench/
 |-- .gitignore
 |-- src/
 |   |-- main_bench.c         # wolfCrypt benchmark entry (loops forever)
+|   |-- builds.c             # Taking turns with the other builds (make multi)
 |   |-- main_test.c          # wolfCrypt self-test entry
 |   |-- board.h              # Board support API
 |   |-- hw_init.c            # Clock, GPIO, UART, printf retarget, crypto MSP
@@ -307,7 +383,7 @@ wolfCrypt-bench/
 |   |-- system_stm32u5xx.c   # CMSIS SystemInit
 |   `-- startup_stm32u585xx.s # Vector table + reset handler
 `-- linker/
-    `-- stm32u585ci_flat.ld  # 2 MB flash, 768 KB SRAM, 128 KB stack
+    `-- stm32u585ci_flat.ld  # 2 MB flash, 764 KB SRAM, 128 KB stack
 ```
 
 ## Make Variables
@@ -316,7 +392,7 @@ wolfCrypt-bench/
 |----------|---------|-------------|
 | `WOLFSSL_ROOT` | `../../../../wolfssl` | wolfSSL source tree |
 | `STM32CUBE_FW_U5` | `~/STM32Cube/Repository/STM32Cube_FW_U5_V1.8.0` | ST STM32CubeU5 package |
-| `CONFIG` | `hw` | Build variant: `hw` or `c` |
+| `CONFIG` | `hw` | Build variant: `hw`, `asm` or `c` |
 | `TARGET` | `bench` | Entry point: `bench` or `test` |
 | `OPENOCD_INTERFACE` | `stlink` | OpenOCD probe for `make flash`: `stlink` or `jlink` |
 | `OPT` | `-O3` | Compiler optimisation. `-O2` gives a `CONFIG=hw` image about 100 KB smaller and about 6% slower |
@@ -326,7 +402,8 @@ wolfCrypt-bench/
 | `DISPLAY2` | `0` | `1` adds the [results board](#results-board) on an IPS Display 2 Click in the other socket. Needs `DISPLAY=1` |
 
 Changing `OPT`, `ARMASM`, `DISPLAY` or any other compiler flag rebuilds
-`build/<TARGET>-<CONFIG>` from scratch.
+`build/<TARGET>-<CONFIG>` from scratch, and for `make multi` the builds in
+`build/bench-multi`.
 
 ## Notes
 

@@ -104,8 +104,8 @@ const theme_t disp_themes[THEME_COUNT] = {
     /* Public key: fire */
     { { 255,   0, 110 }, { 255, 130,   0 }, { 255, 235,  90 },
       { 255, 160,  30 } },
-    /* Post-quantum: aurora */
-    { { 130,  60, 255 }, {  40, 230, 140 }, { 215, 255, 170 },
+    /* Post-quantum: forest, dark green to light green */
+    { {   0, 105,  45 }, {  40, 215, 105 }, { 205, 255, 170 },
       {  70, 240, 150 } }
 };
 
@@ -140,8 +140,21 @@ static uint8_t big_glyph[BIG_GLYPHS][BIG_H][BIG_W];
 
 static result_t      shown;         /* the result on the display */
 static unsigned long run_number;
+static const char   *build_name;    /* what this build uses, NULL for none */
 static unsigned      result_index;  /* results so far in this run */
-static unsigned      result_total;  /* results in the last full run */
+static unsigned      result_total;  /* results in the last run of this build,
+                                     * 0 if there has not been one */
+
+/* What is kept of the last run of this build. With "make multi" it is in
+ * memory that the reset between the builds leaves alone. */
+#ifdef WOLFDEMO_BUILDS
+_Static_assert(sizeof(disp_kept_t) <= BUILDS_KEEP_SIZE,
+    "disp_kept_t does not fit in what a build keeps");
+static disp_kept_t *kept;
+#else
+static disp_kept_t  kept_run;
+static disp_kept_t *kept = &kept_run;
+#endif
 
 static char     line[200];
 static unsigned line_len;
@@ -861,6 +874,9 @@ static void render_boot(float t)
         "0000111", pal, fade, 2);
     draw_text_c(58, "wolfCrypt", accent, fade);
     draw_text_c(68, "benchmark", accent, fade);
+    if (build_name != NULL) {
+        draw_text_c(82, build_name, COL_WHITE, fade);
+    }
 
     memcpy(buf, "run ", 4);
     disp_put_uint(buf + 4, run_number);
@@ -1221,6 +1237,9 @@ void display_init(void)
 #ifdef WOLFDEMO_DISPLAY2
     display2_init();
 #endif
+#ifdef WOLFDEMO_BUILDS
+    kept = builds_keep();
+#endif
     ready = 1;
 }
 
@@ -1231,7 +1250,7 @@ void display_info(const char *line1, const char *line2)
 }
 #endif
 
-void display_run_start(unsigned long run)
+void display_run_start(unsigned long run, const char *build)
 {
     uint32_t start;
     float    t;
@@ -1239,15 +1258,14 @@ void display_run_start(unsigned long run)
     if (!ready) {
         return;
     }
-    if (result_index > 0) {
-        result_total = result_index;
-    }
+    result_total = kept->results;
     result_index = 0;
     run_number   = run;
+    build_name   = build;
     line_len     = 0;
     memset(&shown, 0, sizeof(shown));
 #ifdef WOLFDEMO_DISPLAY2
-    display2_run_start(run, result_total);
+    display2_run_start(run, kept);
 #endif
 
     start = board_millis();
@@ -1299,8 +1317,12 @@ void display_idle(uint32_t ms)
         }
         return;
     }
+    /* The run is over: keep the size of it for the next one */
+    if (result_index > 0) {
+        kept->results = (uint16_t)result_index;
+    }
 #ifdef WOLFDEMO_DISPLAY2
-    display2_idle_start();
+    display2_idle_start(kept);
 #endif
     do {
         elapsed = board_millis() - start;

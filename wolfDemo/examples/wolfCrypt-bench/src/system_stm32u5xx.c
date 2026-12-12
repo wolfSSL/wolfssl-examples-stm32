@@ -103,6 +103,14 @@
 #include "stm32u5xx.h"
 #include <math.h>
 
+/* The vector table in startup_stm32u585xx.s */
+extern const uint32_t g_pfnVectors[];
+
+#ifdef WOLFDEMO_BUILDS
+/* builds.c: the builds of "make multi" */
+void builds_select(void);
+#endif
+
 /**
   * @}
   */
@@ -192,6 +200,12 @@
 
 void SystemInit(void)
 {
+#ifdef WOLFDEMO_BUILDS
+  /* A reset always starts the first build in the flash. Go on to the one
+   * that is to run, which comes back here by its own reset handler. */
+  builds_select();
+#endif
+
   /* FPU settings ------------------------------------------------------------*/
   #if (__FPU_PRESENT == 1) && (__FPU_USED == 1)
    SCB->CPACR |= ((3UL << 20U)|(3UL << 22U));  /* set CP10 and CP11 Full Access */
@@ -218,12 +232,9 @@ void SystemInit(void)
   /* Disable all interrupts */
   RCC->CIER = 0U;
 
-  /* Configure the Vector Table location add offset address ------------------*/
-  #ifdef VECT_TAB_SRAM
-    SCB->VTOR = SRAM1_BASE | VECT_TAB_OFFSET; /* Vector Table Relocation in Internal SRAM */
-  #else
-    SCB->VTOR = FLASH_BASE | VECT_TAB_OFFSET; /* Vector Table Relocation in Internal FLASH */
-  #endif
+  /* The vector table is at the start of the image, which is not the start
+   * of the flash for every build of "make multi" */
+  SCB->VTOR = (uint32_t)g_pfnVectors;
 }
 
 /**
