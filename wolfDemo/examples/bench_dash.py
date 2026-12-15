@@ -189,14 +189,17 @@ class Result(object):
         return self.value / 1024.0 if self.unit == "K" else self.value
 
 
-def compare_key(r):
+def compare_name(key):
     """What a result is of, the same for every build. The benchmark names
     some results after the code that was used: "GMAC Table 4-bit" in C is
     "GMAC arm asm" with assembly."""
-    key = r.key
     if key.startswith("GMAC"):
         key = "GMAC"
     return key
+
+
+def compare_key(r):
+    return compare_name(r.key)
 
 
 def format_ratio(v):
@@ -352,6 +355,9 @@ DEMO_BUILDS = (("C", "standard C", 0.3, ""), ("ASM", "ASM optimised", 0.7, ""),
                ("HW", "hardware accelerated", 1.0,
                 r"AES-\d+-(CBC|GCM)|SHA-256|HMAC-SHA256"))
 
+# The made up results that are in ops/s, whatever the build makes of them
+DEMO_OPS = r"RSA|ECC|ECDSA|CURVE|ED |ML-"
+
 
 def demo_lines(stop):
     """Made up output, to try the dashboard without a board"""
@@ -371,9 +377,9 @@ def demo_lines(stop):
             time.sleep(1.0)
             value *= DEMO_BUILDS[build][2]
             value *= 1.0 + 0.01 * ((run * 7 + i * 3) % 5)
-            stack = 384 + 64 * ((i * 5) % 11) + (2000 if value > 100 else 0)
-            if value > 100 or "RSA" in name or "ML-" in name or \
-                    "ECDSA" in name:
+            ops = re.match(DEMO_OPS, name) is not None
+            stack = 384 + 64 * ((i * 5) % 11) + (2000 if ops else 0)
+            if ops:
                 yield "%s %d ops took 1.000 sec, avg 1.000 ms, %.3f " \
                     "ops/sec [heap 0 bytes (0 allocs), stack %d bytes]" % \
                     (name, int(value), value, stack)
@@ -1440,7 +1446,8 @@ class Dashboard(object):
         else:
             self.tile(1, "PEAK STACK", "-")
         if self.baseline:
-            base = self.baseline.get("results", {}).get(r.key) if r else None
+            base = self.baseline.get("results", {}).get(compare_key(r)) \
+                if r else None
             label = "VS " + self.baseline.get("label", "baseline").upper()
             if base and r.rate() > 0:
                 mean = math.exp(sum(math.log(v) for v in self.ratios) /
@@ -1787,7 +1794,7 @@ class Dashboard(object):
             self.peak = r
         if self.build is not None:
             self.latest.setdefault(self.build, {})[compare_key(r)] = r
-        base = self.baseline.get("results", {}).get(r.key)
+        base = self.baseline.get("results", {}).get(compare_key(r))
         if base and r.rate() > 0:
             self.ratios.append(r.rate() / base)
 
@@ -1835,7 +1842,8 @@ class Dashboard(object):
     def record(self):
         """This run as a baseline for another to be compared with"""
         return {"label": self.info[0].split(", ")[-1],
-                "results": dict((r.key, r.rate()) for r in self.results)}
+                "results": dict((compare_key(r), r.rate())
+                                for r in self.results)}
 
 
 # ----- Main ------------------------------------------------------------------
@@ -1888,6 +1896,10 @@ def main():
     if args.baseline:
         with open(args.baseline) as f:
             baseline = json.load(f)
+        # One saved before the names were made the same for every build
+        baseline["results"] = dict(
+            (compare_name(k), v)
+            for k, v in baseline.get("results", {}).items())
 
     # With no desktop to open a window on, draw to the framebuffer
     fb = args.fb
@@ -1947,8 +1959,12 @@ def main():
                     else:
                         was_complete = dash.complete
                         dash.handle_line(value, time.monotonic())
+                        # Only a run seen from its start to its end: one
+                        # that the board was unplugged in the middle of
+                        # would replace a whole one with a part
                         if args.record and dash.complete and \
-                                not was_complete and dash.total:
+                                not was_complete and dash.whole and \
+                                dash.results:
                             with open(args.record, "w") as f:
                                 json.dump(dash.record(), f, indent=1)
                     kind, value = lines.get_nowait()
