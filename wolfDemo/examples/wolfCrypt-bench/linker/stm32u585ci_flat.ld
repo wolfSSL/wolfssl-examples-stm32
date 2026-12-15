@@ -5,8 +5,13 @@
  * SRAM:   768 KB @ 0x20000000 (SRAM1 + SRAM2 + SRAM3)
  * SRAM4:   16 KB @ 0x28000000 (unused)
  *
- * The stack sits at the top of SRAM. The heap runs from the end of .bss up
- * to the bottom of the stack (see _sbrk in src/stubs.c).
+ * The stack sits at the top of RAM. The heap runs from the end of .bss up
+ * to the bottom of the stack (see _sbrk in src/stubs.c). The last 4 KB of
+ * SRAM is left alone by the startup code: "make multi" keeps there what
+ * its builds pass on to each other over a reset (src/builds.c).
+ *
+ * Each build of "make multi" is linked for its own part of the flash, with
+ * FLASH_ORIGIN and FLASH_LENGTH set on the linker's command line.
  */
 ENTRY(Reset_Handler)
 
@@ -17,8 +22,10 @@ _Min_Stack_Size = 0x20000;  /* 128 KB stack */
 
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 2048K
-  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 768K
+  FLASH (rx)  : ORIGIN = DEFINED(FLASH_ORIGIN) ? FLASH_ORIGIN : 0x08000000,
+                LENGTH = DEFINED(FLASH_LENGTH) ? FLASH_LENGTH : 2048K
+  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 764K
+  KEPT  (rw)  : ORIGIN = 0x200BF000, LENGTH = 4K
   SRAM4 (xrw) : ORIGIN = 0x28000000, LENGTH = 16K
 }
 
@@ -134,6 +141,12 @@ SECTIONS
     . = . + _Min_Stack_Size;
     . = ALIGN(8);
   } >RAM
+
+  /* Not loaded and not cleared at startup */
+  .kept (NOLOAD) :
+  {
+    KEEP(*(.kept))
+  } >KEPT
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
 }

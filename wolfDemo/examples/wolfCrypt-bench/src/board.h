@@ -35,12 +35,37 @@ extern uint8_t _end[];             /* end of .bss, start of the heap */
 extern uint8_t _estack[];          /* top of the stack */
 extern uint8_t _Min_Stack_Size[];  /* stack size */
 
+#ifdef WOLFDEMO_BUILDS
+/* builds.c: "make multi" puts WOLFDEMO_BUILDS builds of the benchmark in the
+ * flash, WOLFDEMO_BUILD_SIZE bytes apart. Each runs the benchmark once and
+ * resets the MCU into the next one. */
+#define BUILDS_KEEP_SIZE 512
+
+void          builds_select(void);  /* go to the build that is to run */
+unsigned long builds_run(void);     /* the number of the run that starts */
+void         *builds_keep(void);    /* BUILDS_KEEP_SIZE bytes that this build
+                                     * finds again at its next run, zero at
+                                     * its first */
+void          builds_next(void);    /* reset into the next build */
+#endif
+
 /* hw_init.c */
-void hw_init(void);
-int  board_bt2_pressed(void);
+void     hw_init(void);
+int      board_bt2_pressed(void);
+uint32_t board_millis(void);
 
 /* leds.c */
-void leds_step(void);
+void leds_bark(void);
 void leds_fade_run(void);
+
+/* display.c, the benchmark on the IPS displays (DISPLAY3=1, DISPLAY2=1) */
+void display_init(void);
+void display_run_start(unsigned long run, const char *build);
+void display_putc(char c);
+void display_idle(uint32_t ms);
+
+/* Two lines for the header of the IPS Display 2 Click results board
+ * (DISPLAY2=1), at most 23 characters each */
+void display_info(const char *line1, const char *line2);
 
 #endif /* WOLFDEMO_BOARD_H */
