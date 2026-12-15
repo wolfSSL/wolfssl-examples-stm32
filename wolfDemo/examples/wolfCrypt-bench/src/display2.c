@@ -22,8 +22,9 @@
 /*
  * Results board for the square IPS Display 2 Click (DISPLAY2=1).
  *
- * The speedometer on the round display shows the result that has just been
- * measured. This one keeps the rest of the run in view, top to bottom:
+ * The speedometer on the round display (display3.c) shows the result that
+ * has just been measured. This one keeps the rest of the run in view, with
+ * or without it, top to bottom:
  *
  *   - what is running: the MCU, its clock and the wolfSSL build
  *   - a chart with a bar for every result of the run, on the same log scale
@@ -36,7 +37,7 @@
  * timed. A frame of this panel takes 46 ms to send, so the frame buffer is
  * kept and only what changed is sent: a few columns of the chart or the bar
  * of the newest result take well under a millisecond. The list is the
- * exception, it is sent on every other frame of the speedometer while it
+ * exception, it is sent on every other frame of the animation while it
  * scrolls, 20 ms each time.
  */
 
@@ -697,7 +698,7 @@ void display2_result(const result_t *r, unsigned index)
     scroll_done = 0;
 }
 
-/* Called for each frame of the speedometer's animation of a result. The
+/* Called for each frame of the animation of a result. The
  * list scrolls the new row in first, then its bar and the bar on the chart
  * grow with the gauge. */
 void display2_animate(float t)

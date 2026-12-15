@@ -26,7 +26,8 @@
  *          HSI48 is the RNG kernel clock
  * UART:    USART1 on PA9 (TX) / PA10 (RX) via the CH340G, 115200 8N1
  * LEDs:    PB12, PB13, PB14, PB15 (right to left), active-high
- * Display: optional IPS Display 3 Click on SPI1, see lcd.c (DISPLAY=1)
+ * Display: optional IPS Display 3 and 2 Clicks on SPI1, see lcd.c
+ *          (DISPLAY3=1, DISPLAY2=1)
  * Buttons: BT1 on PB4, BT2 on PB5, active-low with external pull-ups
  * Crypto:  AES, HASH, PKA and RNG clocks are enabled from the HAL MSP
  *          callbacks below when wolfCrypt initialises each peripheral

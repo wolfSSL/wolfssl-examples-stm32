@@ -22,7 +22,7 @@
 /*
  * Runs the wolfCrypt benchmark on the wolfDemo board in a loop, with a pause
  * between runs. Output goes to USART1 (the USB-C port) and each line makes
- * the wolf bark on the LED bars. With DISPLAY=1 an IPS Display 3 Click shows
+ * the wolf bark on the LED bars. With DISPLAY3=1 an IPS Display 3 Click shows
  * each result as well, and with DISPLAY2=1 an IPS Display 2 Click keeps a
  * board of them. Hold BT2 during reset for the LED-only demo instead.
  *

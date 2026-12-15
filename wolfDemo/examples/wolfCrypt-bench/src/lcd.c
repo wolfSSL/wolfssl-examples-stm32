@@ -25,9 +25,9 @@
  *   IPS Display 3 Click (MIKROE-6542): 0.99" 128x115 round IPS, GC9107
  *   IPS Display 2 Click (MIKROE-6078): 1.54" 240x240 IPS, ST7789V2
  *
- * The IPS Display 3 Click goes in mikroBUS socket 1 or 2
- * (WOLFDEMO_DISPLAY_SOCKET) and with WOLFDEMO_DISPLAY2 the IPS Display 2
- * Click goes in the other one. They share SPI1:
+ * Each is built in on its own, WOLFDEMO_DISPLAY3 and WOLFDEMO_DISPLAY2, for
+ * mikroBUS socket 1 or 2, WOLFDEMO_DISPLAY3_SOCKET and
+ * WOLFDEMO_DISPLAY2_SOCKET. They share SPI1:
  *
  *   mikroBUS  Socket 1  Socket 2  Display 3  Display 2
  *   SCK       PA1       PA1       SCK        SCK        SPI1_SCK
@@ -46,8 +46,11 @@
 
 #include "lcd.h"
 
-#ifndef WOLFDEMO_DISPLAY_SOCKET
-#define WOLFDEMO_DISPLAY_SOCKET 1
+#ifndef WOLFDEMO_DISPLAY3_SOCKET
+#define WOLFDEMO_DISPLAY3_SOCKET 1
+#endif
+#ifndef WOLFDEMO_DISPLAY2_SOCKET
+#define WOLFDEMO_DISPLAY2_SOCKET 2
 #endif
 
 /* The pins of each socket: CS, PWM and AN are on port A, INT is on port B */
@@ -60,22 +63,35 @@
 #define SOCKET2_PWM  GPIO_PIN_11    /* PA11 */
 #define SOCKET2_AN   GPIO_PIN_4     /* PA4 */
 
-#if WOLFDEMO_DISPLAY_SOCKET == 1
-    #define LCD_CS_PIN   SOCKET1_CS
-    #define LCD_DC_PIN   SOCKET1_INT
-    #define LCD_BCK_PIN  SOCKET1_PWM
-    #define LCD2_CS_PIN  SOCKET2_CS
-    #define LCD2_DC_PIN  SOCKET2_INT
-    #define LCD2_BCK_PIN SOCKET2_AN
-#elif WOLFDEMO_DISPLAY_SOCKET == 2
-    #define LCD_CS_PIN   SOCKET2_CS
-    #define LCD_DC_PIN   SOCKET2_INT
-    #define LCD_BCK_PIN  SOCKET2_PWM
-    #define LCD2_CS_PIN  SOCKET1_CS
-    #define LCD2_DC_PIN  SOCKET1_INT
-    #define LCD2_BCK_PIN SOCKET1_AN
-#else
-    #error "WOLFDEMO_DISPLAY_SOCKET must be 1 or 2"
+#ifdef WOLFDEMO_DISPLAY3
+    #if WOLFDEMO_DISPLAY3_SOCKET == 1
+        #define LCD_CS_PIN   SOCKET1_CS
+        #define LCD_DC_PIN   SOCKET1_INT
+        #define LCD_BCK_PIN  SOCKET1_PWM
+    #elif WOLFDEMO_DISPLAY3_SOCKET == 2
+        #define LCD_CS_PIN   SOCKET2_CS
+        #define LCD_DC_PIN   SOCKET2_INT
+        #define LCD_BCK_PIN  SOCKET2_PWM
+    #else
+        #error "WOLFDEMO_DISPLAY3_SOCKET must be 1 or 2"
+    #endif
+#endif
+#ifdef WOLFDEMO_DISPLAY2
+    #if WOLFDEMO_DISPLAY2_SOCKET == 1
+        #define LCD2_CS_PIN  SOCKET1_CS
+        #define LCD2_DC_PIN  SOCKET1_INT
+        #define LCD2_BCK_PIN SOCKET1_AN
+    #elif WOLFDEMO_DISPLAY2_SOCKET == 2
+        #define LCD2_CS_PIN  SOCKET2_CS
+        #define LCD2_DC_PIN  SOCKET2_INT
+        #define LCD2_BCK_PIN SOCKET2_AN
+    #else
+        #error "WOLFDEMO_DISPLAY2_SOCKET must be 1 or 2"
+    #endif
+#endif
+#if defined(WOLFDEMO_DISPLAY3) && defined(WOLFDEMO_DISPLAY2) && \
+    WOLFDEMO_DISPLAY3_SOCKET == WOLFDEMO_DISPLAY2_SOCKET
+    #error "The two displays cannot be in the same mikroBUS socket"
 #endif
 #define LCD_SCK_PIN      GPIO_PIN_1     /* PA1 */
 #define LCD_MOSI_PIN     GPIO_PIN_7     /* PA7 */
@@ -107,11 +123,17 @@ typedef struct {
     uint16_t bck;   /* port A */
 } lcd_pins_t;
 
+#ifdef WOLFDEMO_DISPLAY3
 static const lcd_pins_t lcd_pins = { LCD_CS_PIN, LCD_DC_PIN, LCD_BCK_PIN };
+#endif
 #ifdef WOLFDEMO_DISPLAY2
 static const lcd_pins_t lcd2_pins = { LCD2_CS_PIN, LCD2_DC_PIN, LCD2_BCK_PIN };
 #endif
 
+static SPI_HandleTypeDef hspi1;
+static int lcd_bus_ready;
+
+#ifdef WOLFDEMO_DISPLAY3
 /* Power-on register settings for the ER-TFT0.99-2 panel: each entry is a
  * command, a parameter count and the parameters. 0xFE and 0xEF unlock the
  * vendor registers that follow. The last entries select 16 bits per pixel
@@ -144,9 +166,8 @@ static const uint8_t lcd_init_seq[] = {
     CMD_MADCTL, 1, 0x00
 };
 
-static SPI_HandleTypeDef hspi1;
-static int lcd_bus_ready;
 static int lcd_ready;
+#endif
 
 /* Start a transfer to a panel: commands have DC low, data has it high */
 static void lcd_select(const lcd_pins_t *pins, int is_data)
@@ -215,7 +236,9 @@ static void lcd_pins_init(const lcd_pins_t *pins)
 }
 
 /* SPI1 and the pins, shared by the panels. The chip select of every panel
- * has to be idle before any of them is sent anything. */
+ * has to be idle before any of them is sent anything. That goes for both
+ * sockets, so that a click that is fitted but not built for stays off the
+ * bus. */
 static int lcd_bus_init(void)
 {
     GPIO_InitTypeDef gpio = {0};
@@ -236,7 +259,16 @@ static int lcd_bus_init(void)
     gpio.Alternate = GPIO_AF5_SPI1;
     HAL_GPIO_Init(GPIOA, &gpio);
 
+    HAL_GPIO_WritePin(GPIOA, SOCKET1_CS | SOCKET2_CS, GPIO_PIN_SET);
+    gpio.Pin   = SOCKET1_CS | SOCKET2_CS;
+    gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull  = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+#ifdef WOLFDEMO_DISPLAY3
     lcd_pins_init(&lcd_pins);
+#endif
 #ifdef WOLFDEMO_DISPLAY2
     lcd_pins_init(&lcd2_pins);
 #endif
@@ -266,6 +298,10 @@ static int lcd_bus_init(void)
     lcd_bus_ready = 1;
     return 0;
 }
+
+#ifdef WOLFDEMO_DISPLAY3
+
+/* ----- IPS Display 3 Click ------------------------------------------------ */
 
 int lcd_init(void)
 {
@@ -320,6 +356,8 @@ void lcd_backlight(int on)
             on ? GPIO_PIN_SET : GPIO_PIN_RESET);
     }
 }
+
+#endif /* WOLFDEMO_DISPLAY3 */
 
 #ifdef WOLFDEMO_DISPLAY2
 
@@ -382,7 +420,8 @@ int lcd2_init(void)
         return -1;
     }
 
-    /* Like the other panel, its reset pin is the MCU's NRST */
+    /* The panel's reset pin is the MCU's NRST, so it has already had a
+     * hardware reset */
     lcd_cmd(&lcd2_pins, CMD_SWRESET, NULL, 0);
     HAL_Delay(150);
     lcd_cmd(&lcd2_pins, CMD_SLPOUT, NULL, 0);

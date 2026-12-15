@@ -58,7 +58,7 @@ uint32_t board_millis(void);
 void leds_bark(void);
 void leds_fade_run(void);
 
-/* display.c, the IPS Display 3 Click dashboard (DISPLAY=1) */
+/* display.c, the benchmark on the IPS displays (DISPLAY3=1, DISPLAY2=1) */
 void display_init(void);
 void display_run_start(unsigned long run, const char *build);
 void display_putc(char c);

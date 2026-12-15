@@ -19,9 +19,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1335, USA
  */
 
-/* What the two benchmark displays share: display.c is the speedometer on the
- * IPS Display 3 Click and display2.c is the results board on the IPS Display
- * 2 Click. The functions the rest of the firmware calls are in board.h. */
+/* What the benchmark displays share. display.c reads the benchmark output
+ * and times the animations of display3.c, the speedometer on the IPS Display
+ * 3 Click, and display2.c, the results board on the IPS Display 2 Click.
+ * The functions the rest of the firmware calls are in board.h. */
 
 #ifndef WOLFDEMO_DISPLAY_H
 #define WOLFDEMO_DISPLAY_H
@@ -151,13 +152,28 @@ char *disp_put_uint(char *p, unsigned long v);
 /* Four significant digits: 9.137, 17.85, 216.3 or 1049 */
 void disp_format_value(float v, char *out);
 
-/* ----- Results board ------------------------------------------------------ */
+/* ----- The displays ------------------------------------------------------- */
+
+/* display.c calls these for the start of a run, for each result and then
+ * for every frame of its animations. Every t is 0..1 and each animation
+ * ends with a call at t = 1. */
+
+#ifdef WOLFDEMO_DISPLAY3
+/* The speedometer. build is the name of this build or NULL, and total is
+ * the number of results in the last run of this build, 0 if there has not
+ * been one. A call for a frame takes about 12 ms. */
+void display3_init(void);
+void display3_run_start(unsigned long run, const char *build, unsigned total);
+void display3_boot(float t);
+void display3_result(const result_t *r, unsigned index);
+void display3_animate(float t);
+void display3_idle(float t, uint32_t elapsed_ms);
+#endif
 
 #ifdef WOLFDEMO_DISPLAY2
-/* display.c drives the results board alongside the speedometer. last is what
- * was kept of the last run of this build, which the board shows the new run
- * against and adds its chart to when the run is over. Every t is 0..1 and
- * each animation ends with a call at t = 1. */
+/* The results board. last is what was kept of the last run of this build,
+ * which the board shows the new run against and adds its chart to when the
+ * run is over. */
 void display2_init(void);
 void display2_info(const char *line1, const char *line2);
 void display2_run_start(unsigned long run, const disp_kept_t *last);

@@ -27,7 +27,9 @@
 
 #include <stdint.h>
 
-/* The panel is a 128 pixel circle with the bottom 13 rows cut off */
+#ifdef WOLFDEMO_DISPLAY3
+/* The IPS Display 3 Click. The panel is a 128 pixel circle with the bottom
+ * 13 rows cut off. */
 #define LCD_WIDTH   128
 #define LCD_HEIGHT  115
 
@@ -40,9 +42,10 @@ int  lcd_init(void);
 void lcd_present(uint16_t *frame);
 
 void lcd_backlight(int on);
+#endif
 
 #ifdef WOLFDEMO_DISPLAY2
-/* The IPS Display 2 Click, in the other mikroBUS socket */
+/* The IPS Display 2 Click */
 #define LCD2_WIDTH  240
 #define LCD2_HEIGHT 240
 

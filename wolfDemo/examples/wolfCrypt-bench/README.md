@@ -15,10 +15,10 @@ Each bark takes about a third of a second and holds up the output while it
 runs. The benchmark stops its timer before it prints each result, so the
 barks make each run longer but do not change the results.
 
-With `DISPLAY=1` the results are also shown on a round
-[IPS Display 3 Click](#display), animated just before each bark. With
-`DISPLAY2=1` as well, a square [IPS Display 2 Click](#results-board) next to
-it keeps a board of the run.
+With `DISPLAY3=1` the results are also shown on a round
+[IPS Display 3 Click](#speedometer), animated just before each bark. With
+`DISPLAY2=1` a square [IPS Display 2 Click](#results-board) keeps a board of
+the run. The board can have either of them or both.
 
 `make multi` puts [three builds of the benchmark](#three-builds-in-one-image)
 on the board, which take turns: standard C, with assembly, and with the STM32
@@ -36,7 +36,7 @@ hardware and assembly.
 | Crypto HW | AES (TinyAES), HASH, PKA, TRNG |
 | LEDs | PB12, PB13, PB14, PB15 (right to left, smallest bar to largest) |
 | Buttons | BT1 - PB4, BT2 - PB5 |
-| Display | Optional IPS Display 3 Click (`DISPLAY=1`) and IPS Display 2 Click (`DISPLAY2=1`) on SPI1 in the mikroBUS sockets |
+| Display | Optional IPS Display 3 Click (`DISPLAY3=1`) and IPS Display 2 Click (`DISPLAY2=1`) on SPI1 in the mikroBUS sockets |
 
 ## Requirements
 
@@ -87,12 +87,16 @@ make multi
 make flash-multi
 
 # Benchmark with an IPS Display 3 Click in mikroBUS socket 1
-make DISPLAY=1
-make flash DISPLAY=1
+make DISPLAY3=1
+make flash DISPLAY3=1
 
-# The same with an IPS Display 2 Click in mikroBUS socket 2 as well
-make DISPLAY=1 DISPLAY2=1
-make flash DISPLAY=1 DISPLAY2=1
+# Benchmark with an IPS Display 2 Click in mikroBUS socket 2
+make DISPLAY2=1
+make flash DISPLAY2=1
+
+# Benchmark with both of them
+make DISPLAY3=1 DISPLAY2=1
+make flash DISPLAY3=1 DISPLAY2=1
 ```
 
 If wolfSSL or STM32CubeU5 are somewhere else:
@@ -199,13 +203,13 @@ three times and puts all three on the board:
 | 3 | `hw` | HW | `0x08154000` |
 
 ```bash
-make multi DISPLAY=1 DISPLAY2=1
-make flash-multi DISPLAY=1 DISPLAY2=1
+make multi DISPLAY3=1 DISPLAY2=1
+make flash-multi DISPLAY3=1 DISPLAY2=1
 ```
 
 The image is `build/bench-multi/app.hex`, and the three builds it is made
 from are in `build/bench-multi/c`, `asm` and `hw`. It takes the same
-`DISPLAY`, `DISPLAY2`, `OPT` and `WOLFSSL_ROOT` variables as the other
+`DISPLAY3`, `DISPLAY2`, `OPT` and `WOLFSSL_ROOT` variables as the other
 builds, and it needs wolfSSL `master`.
 
 Each build runs the benchmark once, then resets the MCU into the next one,
@@ -239,14 +243,41 @@ not clear it, so pressing RESET starts the same build again. Switching the
 power off does, and then the board starts with the C build.
 
 Each build has 680 KB of the 2 MB of flash. At `-O3` with both displays the
-largest, the C build, uses 645 KB of it.
+largest, the C build, uses 643 KB of it.
 
 ## Display
 
-`make DISPLAY=1` adds a dashboard on a
+The benchmark can show its results on two MIKROE clicks. Each is a build
+option of its own, with the mikroBUS socket it is in, so the board can have
+either of them or both:
+
+| Click | Option | Socket | Shows |
+|-------|--------|--------|-------|
+| IPS Display 3 Click, round | `DISPLAY3=1` | `DISPLAY3_SOCKET`, `1` unless set | The [speedometer](#speedometer) |
+| IPS Display 2 Click, square | `DISPLAY2=1` | `DISPLAY2_SOCKET`, `2` unless set | The [results board](#results-board) |
+
+```bash
+# The round display in socket 2 and the square one in socket 1
+make DISPLAY3=1 DISPLAY3_SOCKET=2 DISPLAY2=1 DISPLAY2_SOCKET=1
+
+# Only the square display, in socket 1
+make DISPLAY2=1 DISPLAY2_SOCKET=1
+```
+
+The two cannot be in the same socket. Neither click can be detected, so
+they are off by default: a build for a display that is not fitted still
+takes the time to draw it. With either or both, each result takes about 0.7
+seconds longer to show, as the animations of the two run together. The chip
+select of both sockets is held idle, so a click that is fitted but not built
+for stays off the bus.
+
+### Speedometer
+
+`make DISPLAY3=1` adds a dashboard on a
 [MIKROE IPS Display 3 Click](https://www.mikroe.com/ips-display-3-click), a
 0.99" round IPS panel of 128x115 pixels with a GC9107 controller. Fit the
-click in mikroBUS socket 1, or in socket 2 and build with `DISPLAY_SOCKET=2`.
+click in mikroBUS socket 1, or in socket 2 and build with
+`DISPLAY3_SOCKET=2`.
 
 The panel is a circle with a flat bottom edge, so the dashboard is laid out
 as a speedometer:
@@ -286,12 +317,13 @@ is off by default. `TARGET=test` does not use it.
 
 ### Results board
 
-`make DISPLAY=1 DISPLAY2=1` adds a second display in the other mikroBUS
-socket: a
+`make DISPLAY2=1` adds a board of the results on a
 [MIKROE IPS Display 2 Click](https://www.mikroe.com/ips-display-2-click), a
-1.54" square IPS panel of 240x240 pixels with an ST7789V2 controller. The
-speedometer shows the result that has just been measured and this one keeps
-the rest of the run in view. From top to bottom it has:
+1.54" square IPS panel of 240x240 pixels with an ST7789V2 controller. Fit
+the click in mikroBUS socket 2, or in socket 1 and build with
+`DISPLAY2_SOCKET=1`. The speedometer shows the result that has just been
+measured and this one keeps the rest of the run in view. From top to bottom
+it has:
 
 - The MCU, its clock, the wolfSSL version and whether the build uses the
   STM32 crypto hardware and the assembly.
@@ -307,12 +339,12 @@ the rest of the run in view. From top to bottom it has:
 Between runs the list is replaced by a summary: how long the run took and
 which result used the most stack.
 
-It is drawn from the speedometer's animation, at the same moments, so it
-does not add to the length of a run. Only the parts of the picture that
-change are sent to the panel.
+It is drawn at the same moments as the speedometer's animation, so having
+both does not make a run longer than having one. Only the parts of the
+picture that change are sent to the panel.
 
-It needs `DISPLAY=1`, and like the first display it cannot be detected. Its
-pins are the same apart from the backlight, which is on AN:
+Its pins are the same as the IPS Display 3 Click's apart from the
+backlight, which is on AN:
 
 | Click | mikroBUS | Socket 1 | Socket 2 | Use |
 |-------|----------|----------|----------|-----|
@@ -372,9 +404,11 @@ wolfCrypt-bench/
 |   |-- board.h              # Board support API
 |   |-- hw_init.c            # Clock, GPIO, UART, printf retarget, crypto MSP
 |   |-- leds.c               # LED bark for each line and the BT2 LED demo
-|   |-- display.c            # Benchmark dashboard for the display (DISPLAY=1)
-|   |-- display2.c           # Results board for a second display (DISPLAY2=1)
-|   |-- display.h            # What the two of them share
+|   |-- display.c            # Benchmark output and animation timing for the
+|   |                        # displays
+|   |-- display3.c           # Speedometer for the round display (DISPLAY3=1)
+|   |-- display2.c           # Results board for the square display (DISPLAY2=1)
+|   |-- display.h            # What they share
 |   |-- lcd.c, lcd.h         # IPS Display 3 Click (GC9107) and IPS Display 2
 |   |                        # Click (ST7789V2) panel drivers
 |   |-- stubs.c              # _sbrk, time() and file syscall stubs
@@ -397,11 +431,12 @@ wolfCrypt-bench/
 | `OPENOCD_INTERFACE` | `stlink` | OpenOCD probe for `make flash`: `stlink` or `jlink` |
 | `OPT` | `-O3` | Compiler optimisation. `-O2` gives a `CONFIG=hw` image about 100 KB smaller and about 6% slower |
 | `ARMASM` | `1` | `0` leaves the Thumb-2 assembly out of `CONFIG=hw` (needed for wolfSSL v5.9.4-stable) |
-| `DISPLAY` | `0` | `1` shows the benchmark on an [IPS Display 3 Click](#display) |
-| `DISPLAY_SOCKET` | `1` | mikroBUS socket the display is in: `1` or `2` |
-| `DISPLAY2` | `0` | `1` adds the [results board](#results-board) on an IPS Display 2 Click in the other socket. Needs `DISPLAY=1` |
+| `DISPLAY3` | `0` | `1` shows the [speedometer](#speedometer) on an IPS Display 3 Click |
+| `DISPLAY3_SOCKET` | `1` | mikroBUS socket the IPS Display 3 Click is in: `1` or `2` |
+| `DISPLAY2` | `0` | `1` shows the [results board](#results-board) on an IPS Display 2 Click |
+| `DISPLAY2_SOCKET` | `2` | mikroBUS socket the IPS Display 2 Click is in: `1` or `2` |
 
-Changing `OPT`, `ARMASM`, `DISPLAY` or any other compiler flag rebuilds
+Changing `OPT`, `ARMASM`, `DISPLAY3` or any other compiler flag rebuilds
 `build/<TARGET>-<CONFIG>` from scratch, and for `make multi` the builds in
 `build/bench-multi`.
 

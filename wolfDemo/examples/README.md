@@ -24,9 +24,10 @@ smallest to the largest. Log data will be output on the USB's UART at
 115200bps. Hold BT2 during reset for an LED-only demo.
 
 It can also show the results on a MIKROE IPS Display 3 Click, a small round
-display, in either mikroBus socket. Build it with `make DISPLAY=1`. A MIKROE
-IPS Display 2 Click in the other socket adds a board of the whole run, with
-`make DISPLAY=1 DISPLAY2=1`.
+display, with `make DISPLAY3=1`, and a board of the whole run on a MIKROE
+IPS Display 2 Click, a square one, with `make DISPLAY2=1`. Each is its own
+build option and goes in either mikroBUS socket, so the board can have one
+of them or both.
 
 ## [wolfTPM-bench](wolfTPM-bench)
 

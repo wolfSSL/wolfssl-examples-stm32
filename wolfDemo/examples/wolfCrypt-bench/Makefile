@@ -11,8 +11,9 @@
 #   make CONFIG=asm  bench      # wolfCrypt benchmark, software with asm
 #   make CONFIG=hw   test       # wolfCrypt test, STM32 HW crypto + asm
 #   make CONFIG=c    test       # wolfCrypt test, standard C
-#   make DISPLAY=1              # benchmark with an IPS Display 3 Click
-#   make DISPLAY=1 DISPLAY2=1   # and an IPS Display 2 Click next to it
+#   make DISPLAY3=1             # benchmark with an IPS Display 3 Click
+#   make DISPLAY2=1             # benchmark with an IPS Display 2 Click
+#   make DISPLAY3=1 DISPLAY2=1  # benchmark with both, one in each socket
 #   make multi                  # the benchmark of all three CONFIGs in one
 #                               # image, which runs them in turn
 #   make size-report            # aggregate size across all built configs
@@ -25,9 +26,10 @@
 #   OPENOCD_INTERFACE = stlink                      (or jlink)
 #   OPT               = -O3                         (compiler optimisation)
 #   ARMASM            = 1                           (0: no Thumb-2 asm in hw)
-#   DISPLAY           = 0                           (1: IPS Display 3 Click)
-#   DISPLAY_SOCKET    = 1                           (mikroBUS socket, 1 or 2)
+#   DISPLAY3          = 0                           (1: IPS Display 3 Click)
+#   DISPLAY3_SOCKET   = 1                           (mikroBUS socket, 1 or 2)
 #   DISPLAY2          = 0                           (1: IPS Display 2 Click)
+#   DISPLAY2_SOCKET   = 2                           (mikroBUS socket, 1 or 2)
 # ---------------------------------------------------------------------------
 
 # ----- Toolchain -----------------------------------------------------------
@@ -71,31 +73,43 @@ endif
 HW_ARMASM := $(and $(filter hw,$(CONFIG)),$(filter 1,$(ARMASM)))
 USE_ARMASM := $(or $(filter asm,$(CONFIG)),$(HW_ARMASM))
 
-# DISPLAY=1 shows the benchmark results on a MIKROE IPS Display 3 Click in
-# mikroBUS socket DISPLAY_SOCKET (src/display.c, src/lcd.c). The click cannot
-# be detected, so it is off by default: each result takes about 0.7 s longer
-# to show. TARGET=test does not use the display.
+# The benchmark results can be shown on two MIKROE clicks, each on its own or
+# both together (src/display.c, src/lcd.c):
 #
-# DISPLAY2=1 adds a board of the results on a MIKROE IPS Display 2 Click in
-# the other socket (src/display2.c). It is drawn with the first display, so
-# it needs DISPLAY=1 and takes no extra time.
-DISPLAY        ?= 0
-DISPLAY_SOCKET ?= 1
-DISPLAY2       ?= 0
-ifeq ($(filter $(DISPLAY),0 1),)
-  $(error DISPLAY must be one of: 0 | 1)
+#   DISPLAY3=1  a speedometer on a round IPS Display 3 Click in mikroBUS
+#               socket DISPLAY3_SOCKET (src/display3.c)
+#   DISPLAY2=1  a board of the results on a square IPS Display 2 Click in
+#               mikroBUS socket DISPLAY2_SOCKET (src/display2.c)
+#
+# The clicks cannot be detected, so they are off by default: each result
+# takes about 0.7 s longer to show with either or both. TARGET=test does not
+# use them. They are named for the clicks: DISPLAY alone is what an X11
+# desktop has in the environment of every command.
+DISPLAY3        ?= 0
+DISPLAY3_SOCKET ?= 1
+DISPLAY2        ?= 0
+DISPLAY2_SOCKET ?= 2
+ifeq ($(filter $(DISPLAY3),0 1),)
+  $(error DISPLAY3 must be one of: 0 | 1)
 endif
-ifeq ($(filter $(DISPLAY_SOCKET),1 2),)
-  $(error DISPLAY_SOCKET must be one of: 1 | 2)
+ifeq ($(filter $(DISPLAY3_SOCKET),1 2),)
+  $(error DISPLAY3_SOCKET must be one of: 1 | 2)
 endif
 ifeq ($(filter $(DISPLAY2),0 1),)
   $(error DISPLAY2 must be one of: 0 | 1)
 endif
-ifeq ($(DISPLAY2)-$(DISPLAY),1-0)
-  $(error DISPLAY2=1 needs DISPLAY=1)
+ifeq ($(filter $(DISPLAY2_SOCKET),1 2),)
+  $(error DISPLAY2_SOCKET must be one of: 1 | 2)
 endif
-BENCH_DISPLAY  := $(and $(filter bench,$(TARGET)),$(filter 1,$(DISPLAY)))
-BENCH_DISPLAY2 := $(and $(BENCH_DISPLAY),$(filter 1,$(DISPLAY2)))
+BENCH_DISPLAY3 := $(and $(filter bench,$(TARGET)),$(filter 1,$(DISPLAY3)))
+BENCH_DISPLAY2 := $(and $(filter bench,$(TARGET)),$(filter 1,$(DISPLAY2)))
+BENCH_DISPLAY  := $(or $(BENCH_DISPLAY3),$(BENCH_DISPLAY2))
+ifneq ($(and $(BENCH_DISPLAY3),$(BENCH_DISPLAY2)),)
+  ifeq ($(DISPLAY3_SOCKET),$(DISPLAY2_SOCKET))
+    $(error DISPLAY3 and DISPLAY2 are both in mikroBUS socket \
+      $(DISPLAY3_SOCKET): set DISPLAY3_SOCKET or DISPLAY2_SOCKET)
+  endif
+endif
 
 # "make multi" builds the benchmark for each of MULTI_CONFIGS and puts them
 # in one image, MULTI_SIZE bytes apart in the flash. Each build runs the
@@ -140,10 +154,15 @@ ifeq ($(TARGET),bench)
   VARIANT_DEFS += -DWOLFDEMO_BENCH
 endif
 ifneq ($(BENCH_DISPLAY),)
-  VARIANT_DEFS += -DWOLFDEMO_DISPLAY -DWOLFDEMO_DISPLAY_SOCKET=$(DISPLAY_SOCKET)
+  VARIANT_DEFS += -DWOLFDEMO_DISPLAY
+endif
+ifneq ($(BENCH_DISPLAY3),)
+  VARIANT_DEFS += -DWOLFDEMO_DISPLAY3 \
+                  -DWOLFDEMO_DISPLAY3_SOCKET=$(DISPLAY3_SOCKET)
 endif
 ifneq ($(BENCH_DISPLAY2),)
-  VARIANT_DEFS += -DWOLFDEMO_DISPLAY2
+  VARIANT_DEFS += -DWOLFDEMO_DISPLAY2 \
+                  -DWOLFDEMO_DISPLAY2_SOCKET=$(DISPLAY2_SOCKET)
 endif
 ifneq ($(BUILD),)
   VARIANT_DEFS += -DWOLFDEMO_BUILD=$(BUILD) \
@@ -230,6 +249,9 @@ ifneq ($(BENCH_DISPLAY),)
 SRC_C += \
   src/display.c \
   src/lcd.c
+endif
+ifneq ($(BENCH_DISPLAY3),)
+SRC_C += src/display3.c
 endif
 ifneq ($(BENCH_DISPLAY2),)
 SRC_C += src/display2.c
