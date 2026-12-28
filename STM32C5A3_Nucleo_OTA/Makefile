@@ -67,6 +67,7 @@ APP_SRCS := $(TOP)/src/main.c \
     $(WOLFIP_ROOT)/src/port/stm32c5a3/syscalls.c \
     $(WOLFIP_ROOT)/src/wolfip.c \
     $(WOLFIP_ROOT)/src/port/stm32/stm32_eth.c \
+    $(wildcard $(WOLFIP_ROOT)/src/port/dwc_eqos/dwc_eqos.c) \
     $(WOLFIP_ROOT)/src/port/wolfssl_io.c
 
 WB_SRCS := $(TOP)/src/ota_flash.c \
