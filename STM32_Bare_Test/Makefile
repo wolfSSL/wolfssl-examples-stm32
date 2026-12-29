@@ -272,6 +272,21 @@ ifeq ($(ARMASM),1)
 else
   ARMASM_DEFS :=
 endif
+# AES_HARDEN=1 enables the software AES cache-timing countermeasure
+# (WOLFSSL_AES_TOUCH_LINES). The Thumb2 T-table assembly cannot honor it, so
+# wolfSSL routes AES to the C core. AES done by an STM32 HW port is unaffected.
+AES_HARDEN ?= 0
+ifeq ($(AES_HARDEN),1)
+  # Older wolfSSL ignores the define in the Thumb2 assembly without an error.
+  ifeq ($(shell grep -l WC_AES_TOUCH_LINES_C_CORE $(WOLFSSL_ROOT)/wolfcrypt/src/aes.c 2>/dev/null),)
+    $(error AES_HARDEN=1 needs wolfSSL 5.9.6 or later at WOLFSSL_ROOT=$(WOLFSSL_ROOT))
+  endif
+  AES_HARDEN_DEFS := -DWOLFSSL_AES_TOUCH_LINES
+else ifeq ($(AES_HARDEN),0)
+  AES_HARDEN_DEFS :=
+else
+  $(error AES_HARDEN must be 0 or 1)
+endif
 
 # STACK=1 enables per-algorithm peak stack + peak heap reporting. The
 # actual #defines (USE_WOLFSSL_MEMORY, WOLFSSL_TRACK_MEMORY_VERBOSE,
@@ -365,7 +380,7 @@ endif
 # does not warrant an axis (e.g. -DBENCH_MIN_RUNTIME_SEC=10.0 to average a
 # rejection-sampled operation over more iterations).
 EXTRA_DEFS ?=
-COMMON_DEFS := -DWOLFSSL_USER_SETTINGS $(CPU_DEFS) $(VARIANT_DEFS) $(BUILD_DEFS) $(PQC_DEFS) $(SHA3_DEFS) $(ARMASM_DEFS) $(STACK_DEFS) $(GCM_DEFS) $(PUF_DEFS) $(CLK_DEFS) $(EXTRA_DEFS)
+COMMON_DEFS := -DWOLFSSL_USER_SETTINGS $(CPU_DEFS) $(VARIANT_DEFS) $(BUILD_DEFS) $(PQC_DEFS) $(SHA3_DEFS) $(ARMASM_DEFS) $(AES_HARDEN_DEFS) $(STACK_DEFS) $(GCM_DEFS) $(PUF_DEFS) $(CLK_DEFS) $(EXTRA_DEFS)
 
 # Optimization level, overridable for miscompile/UB bisects: make OPT=-O1 ...
 OPT ?= -O2
